@@ -1,14 +1,14 @@
 {
-"texto": "Hola, aquí Jesús de Entre Amigos. El día de hoy les voy a platicar cuáles son las tres cosas que comúnmente hacen que tu carro baje de valor cuando lo quieras vender. Uno, las notas de servicio. Vale la pena tener todos tus consecutivos. Dos, las llantas lisas o golpes pequeños que a lo mejor arreglarlos te puede salir mucho más barato que lo que realmente le puedes descontar al vehículo cuando lo quieras vender. Tres, tener los papeles al 100%. Tener todos sus consecutivos de factura. Si es refacturado, tener Tres, toda su documentación completa. Tarjeta de circulación, refrendos, tener la factura o incluso todos sus consecutivos desde el primer dueño. Es muy importante. Tráitelo y aquí te decimos cuánto vale en realidad. Aquí en Avenidas Tecas 1021 en la colonia Monrás vas a encontrar a un amigo. Cuentas claras, amistades largas. Aquí en Avenidas Monrás 1021 Tráitelo y aquí te decimos cuánto realmente vale tu carro. Cuentas claras, amistades largas. Aquí en Avenidas Tecas 1021 en la colonia Monrás vas a encontrar siempre a un amigo. Y recuerda, más que clientes, amigos.",
+"texto": "Hola, aquí Jesús de Entre Amigos. El día de hoy les voy a platicar cuáles son las tres cosas que comúnmente hacen que tu carro baje de valor cuando lo quieras vender. Uno, las notas de servicio. Vale la pena tener todos tus consecutivos. Dos, las llantas lisas o golpes pequeños que a lo mejor arreglarlos te puede salir mucho más barato que lo que realmente le puedes descontar al vehículo cuando lo quieras vender. Tres, tener los papeles al 100%, tener todos sus consecutivos de factura. Si es refacturado, tener Tres, toda su documentación completa. Tarjeta de circulación, refrendos, tener la factura o incluso todos sus consecutivos desde el primer dueño. Es muy importante. Tráitelo y aquí te decimos cuánto vale en realidad. Aquí en Avenidas Tecas 1021 en la colonia Monrás vas a encontrar a un amigo. Cuentas claras, amistades largas. Aquí en Avenidas Monrás 1021 Tráitelo y aquí te decimos cuánto realmente vale tu carro. Cuentas claras, amistades largas. Aquí en Avenidas Tecas 1021 en la colonia Monrás vas a encontrar siempre a un amigo. Y recuerda, más que clientes, amigos.",
 "palabras": [
 {
 "w": " Hola,",
 "s": 0.0,
-"e": 0.44
+"e": 0.42
 },
 {
 "w": " aquí",
-"s": 0.62,
+"s": 0.56,
 "e": 0.8
 },
 {
@@ -54,11 +54,11 @@
 {
 "w": " les",
 "s": 2.74,
-"e": 2.9
+"e": 2.88
 },
 {
 "w": " voy",
-"s": 2.9,
+"s": 2.88,
 "e": 3.06
 },
 {
@@ -159,11 +159,11 @@
 {
 "w": " vender.",
 "s": 9.18,
-"e": 9.64
+"e": 9.6
 },
 {
 "w": " Uno,",
-"s": 12.56,
+"s": 12.52,
 "e": 13.04
 },
 {
@@ -179,16 +179,16 @@
 {
 "w": " de",
 "s": 14.08,
-"e": 14.26
+"e": 14.3
 },
 {
 "w": " servicio.",
-"s": 14.26,
+"s": 14.3,
 "e": 14.68
 },
 {
 "w": " Vale",
-"s": 14.94,
+"s": 14.92,
 "e": 15.02
 },
 {
@@ -204,11 +204,11 @@
 {
 "w": " tener",
 "s": 15.48,
-"e": 15.86
+"e": 15.88
 },
 {
 "w": " todos",
-"s": 15.86,
+"s": 15.88,
 "e": 16.1
 },
 {
@@ -223,8 +223,8 @@
 },
 {
 "w": " Dos,",
-"s": 20.04,
-"e": 20.52
+"s": 19.98,
+"e": 20.5
 },
 {
 "w": " las",
@@ -234,11 +234,11 @@
 {
 "w": " llantas",
 "s": 21.12,
-"e": 21.4
+"e": 21.42
 },
 {
 "w": " lisas",
-"s": 21.4,
+"s": 21.42,
 "e": 21.86
 },
 {
@@ -279,46 +279,46 @@
 {
 "w": " arreglarlos",
 "s": 24.02,
-"e": 24.92
+"e": 24.94
 },
 {
 "w": " te",
-"s": 24.92,
+"s": 24.94,
 "e": 25.22
 },
 {
 "w": " puede",
 "s": 25.22,
-"e": 25.36
+"e": 25.34
 },
 {
 "w": " salir",
-"s": 25.36,
-"e": 25.6
+"s": 25.34,
+"e": 25.62
 },
 {
 "w": " mucho",
-"s": 25.6,
-"e": 25.9
+"s": 25.62,
+"e": 25.88
 },
 {
 "w": " más",
-"s": 25.9,
+"s": 25.88,
 "e": 26.14
 },
 {
 "w": " barato",
 "s": 26.14,
-"e": 26.54
+"e": 26.52
 },
 {
 "w": " que",
-"s": 26.54,
-"e": 26.72
+"s": 26.52,
+"e": 26.74
 },
 {
 "w": " lo",
-"s": 26.72,
+"s": 26.74,
 "e": 26.9
 },
 {
@@ -329,11 +329,11 @@
 {
 "w": " realmente",
 "s": 27.06,
-"e": 27.52
+"e": 27.5
 },
 {
 "w": " le",
-"s": 27.52,
+"s": 27.5,
 "e": 27.76
 },
 {
@@ -369,17 +369,17 @@
 {
 "w": " quieras",
 "s": 29.32,
-"e": 32.24
+"e": 32.26
 },
 {
 "w": " vender.",
-"s": 32.24,
-"e": 32.24
+"s": 32.26,
+"e": 32.26
 },
 {
 "w": " Tres,",
-"s": 32.3,
-"e": 32.98
+"s": 32.46,
+"e": 32.88
 },
 {
 "w": " tener",
@@ -402,12 +402,12 @@
 "e": 34.54
 },
 {
-"w": " 100%.",
+"w": " 100%,",
 "s": 34.54,
 "e": 35.34
 },
 {
-"w": " Tener",
+"w": " tener",
 "s": 35.34,
 "e": 35.66
 },
@@ -419,31 +419,31 @@
 {
 "w": " sus",
 "s": 35.92,
-"e": 36.2
+"e": 36.22
 },
 {
 "w": " consecutivos",
-"s": 36.2,
+"s": 36.22,
 "e": 36.74
 },
 {
 "w": " de",
 "s": 36.74,
-"e": 36.94
+"e": 36.96
 },
 {
 "w": " factura.",
-"s": 36.94,
+"s": 36.96,
 "e": 37.48
 },
 {
 "w": " Si",
-"s": 37.92,
-"e": 38.18
+"s": 37.96,
+"e": 38.12
 },
 {
 "w": " es",
-"s": 38.18,
+"s": 38.12,
 "e": 38.6
 },
 {
@@ -454,7 +454,7 @@
 {
 "w": " tener",
 "s": 39.54,
-"e": 39.94
+"e": 40.16
 },
 {
 "w": " Tres,",
@@ -483,7 +483,7 @@
 },
 {
 "w": " Tarjeta",
-"s": 46.72,
+"s": 46.68,
 "e": 47.18
 },
 {
@@ -494,7 +494,7 @@
 {
 "w": " circulación,",
 "s": 47.34,
-"e": 48.08
+"e": 48.1
 },
 {
 "w": " refrendos,",
@@ -503,12 +503,12 @@
 },
 {
 "w": " tener",
-"s": 49.66,
-"e": 49.76
+"s": 49.64,
+"e": 49.78
 },
 {
 "w": " la",
-"s": 49.76,
+"s": 49.78,
 "e": 49.96
 },
 {
@@ -563,22 +563,22 @@
 },
 {
 "w": " Es",
-"s": 53.46,
+"s": 53.48,
 "e": 53.56
 },
 {
 "w": " muy",
 "s": 53.56,
-"e": 53.8
+"e": 53.78
 },
 {
 "w": " importante.",
-"s": 53.8,
-"e": 54.14
+"s": 53.78,
+"e": 54.12
 },
 {
 "w": " Tráitelo",
-"s": 57.3,
+"s": 57.28,
 "e": 58.02
 },
 {
@@ -634,11 +634,11 @@
 {
 "w": " Avenidas",
 "s": 60.94,
-"e": 61.3
+"e": 61.28
 },
 {
 "w": " Tecas",
-"s": 61.3,
+"s": 61.28,
 "e": 61.64
 },
 {
@@ -669,11 +669,11 @@
 {
 "w": " vas",
 "s": 63.92,
-"e": 64.52
+"e": 64.54
 },
 {
 "w": " a",
-"s": 64.52,
+"s": 64.54,
 "e": 64.72
 },
 {
@@ -689,16 +689,16 @@
 {
 "w": " un",
 "s": 65.78,
-"e": 65.92
+"e": 65.94
 },
 {
 "w": " amigo.",
-"s": 65.92,
-"e": 66.98
+"s": 65.94,
+"e": 66.31
 },
 {
 "w": " Cuentas",
-"s": 69.12,
+"s": 69.1,
 "e": 69.54
 },
 {
@@ -708,7 +708,7 @@
 },
 {
 "w": " amistades",
-"s": 70.1,
+"s": 70.12,
 "e": 70.5
 },
 {
@@ -739,26 +739,26 @@
 {
 "w": " 1021",
 "s": 72.56,
-"e": 74.12
+"e": 74.06
 },
 {
 "w": " Tráitelo",
 "s": 77.02,
-"e": 77.74
+"e": 77.76
 },
 {
 "w": " y",
-"s": 77.74,
+"s": 77.76,
 "e": 78.02
 },
 {
 "w": " aquí",
 "s": 78.02,
-"e": 78.18
+"e": 78.16
 },
 {
 "w": " te",
-"s": 78.18,
+"s": 78.16,
 "e": 78.44
 },
 {
@@ -789,7 +789,7 @@
 {
 "w": " carro.",
 "s": 80.42,
-"e": 80.78
+"e": 80.8
 },
 {
 "w": " Cuentas",
@@ -799,86 +799,86 @@
 {
 "w": " claras,",
 "s": 81.62,
-"e": 82.16
+"e": 82.14
 },
 {
 "w": " amistades",
-"s": 82.38,
+"s": 82.36,
 "e": 82.74
 },
 {
 "w": " largas.",
 "s": 82.74,
-"e": 83.22
+"e": 83.2
 },
 {
 "w": " Aquí",
-"s": 83.44,
-"e": 83.6
+"s": 83.2,
+"e": 83.58
 },
 {
 "w": " en",
-"s": 83.6,
-"e": 83.72
+"s": 83.58,
+"e": 83.7
 },
 {
 "w": " Avenidas",
-"s": 83.72,
-"e": 84.04
+"s": 83.7,
+"e": 84.06
 },
 {
 "w": " Tecas",
-"s": 84.04,
-"e": 84.12
+"s": 84.06,
+"e": 84.38
 },
 {
 "w": " 1021",
-"s": 84.12,
-"e": 84.12
+"s": 84.38,
+"e": 85.12
 },
 {
 "w": " en",
-"s": 84.12,
-"e": 85.2
+"s": 85.12,
+"e": 85.54
 },
 {
 "w": " la",
-"s": 85.2,
-"e": 85.6
+"s": 85.54,
+"e": 85.72
 },
 {
 "w": " colonia",
-"s": 85.6,
-"e": 85.98
+"s": 85.72,
+"e": 86.0
 },
 {
 "w": " Monrás",
-"s": 85.98,
-"e": 86.52
+"s": 86.0,
+"e": 86.5
 },
 {
 "w": " vas",
-"s": 86.52,
-"e": 86.88
+"s": 86.5,
+"e": 86.9
 },
 {
 "w": " a",
-"s": 86.88,
-"e": 87.14
+"s": 86.9,
+"e": 87.1
 },
 {
 "w": " encontrar",
-"s": 87.14,
+"s": 87.1,
 "e": 87.42
 },
 {
 "w": " siempre",
 "s": 87.42,
-"e": 87.94
+"e": 87.96
 },
 {
 "w": " a",
-"s": 87.94,
+"s": 87.96,
 "e": 88.2
 },
 {
@@ -889,16 +889,16 @@
 {
 "w": " amigo.",
 "s": 88.32,
-"e": 89.04
+"e": 88.72
 },
 {
 "w": " Y",
-"s": 92.08,
-"e": 92.34
+"s": 92.06,
+"e": 92.3
 },
 {
 "w": " recuerda,",
-"s": 92.34,
+"s": 92.3,
 "e": 93.0
 },
 {
@@ -909,17 +909,17 @@
 {
 "w": " que",
 "s": 93.28,
-"e": 93.46
+"e": 93.48
 },
 {
 "w": " clientes,",
-"s": 93.46,
-"e": 94.3
+"s": 93.48,
+"e": 94.28
 },
 {
 "w": " amigos.",
-"s": 94.5,
-"e": 94.88
+"s": 94.52,
+"e": 94.86
 }
 ]
 }

@@ -1,0 +1,55 @@
+{
+"texto": "pues conmigo conmigo conmigo conmigo conmigo conmigo conmigo conmigo conmigo",
+"palabras": [
+{
+"w": " pues",
+"s": 0.0,
+"e": 0.68
+},
+{
+"w": " conmigo",
+"s": 0.68,
+"e": 1.96
+},
+{
+"w": " conmigo",
+"s": 32.74,
+"e": 33.44
+},
+{
+"w": " conmigo",
+"s": 37.38,
+"e": 38.78
+},
+{
+"w": " conmigo",
+"s": 43.88,
+"e": 45.28
+},
+{
+"w": " conmigo",
+"s": 48.8,
+"e": 50.2
+},
+{
+"w": " conmigo",
+"s": 50.2,
+"e": 51.38
+},
+{
+"w": " conmigo",
+"s": 54.66,
+"e": 56.06
+},
+{
+"w": " conmigo",
+"s": 56.06,
+"e": 58.18
+},
+{
+"w": " conmigo",
+"s": 61.16,
+"e": 62.56
+}
+]
+}

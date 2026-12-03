@@ -1,5 +1,5 @@
 {
-"texto": "En una agencia tienes tranquilidad y garantía, pero normalmente vas a pagar mucho más. En un particular, tú tienes todo el riesgo, fallas, papeles incompletos o incluso poner en riesgo tu propia seguridad. En cambio, aquí en Entre Amigos siempre vas a saber que nuestros vehículos fueron verificados con nuestro Tiger que también se revisaron legalmente y tienes la tranquilidad de que estamos aquí, que puedes venir a revisar todo, revisar y ver. En cambio, aquí en Entre Amigos tienes la seguridad de que de entrada estamos ubicados aquí en avenidas tecas 1021. También tienes la tranquilidad de que nuestros vehículos todos se revisaron en nuestro taller, tanto mecánicamente como legalmente. También tienes el plus de que nosotros podemos recibir tu auto a cuenta y eso te puede ahorrar un poco de dinero. Así que ya sabes dónde encontrarnos. Aquí, en avenidas tecas 1021, siempre vas a encontrar un amigo. Y recuerda, más que clientes, amigos.",
+"texto": "En una agencia tienes tranquilidad y garantía, pero normalmente vas a pagar mucho más. En un particular, tú tienes todo el riesgo, fallas, papeles incompletos o incluso poner en riesgo tu propia seguridad. En cambio, aquí en Entre Amigos siempre vas a saber que nuestros vehículos fueron verificados con nuestro TIDER, que también se revisaron legalmente y tienes la tranquilidad de que estamos aquí, que puedes venir a revisar todo, revisar y ver. En cambio, aquí en Entre Amigos tienes la seguridad de que en la entrada estamos ubicados aquí en Avenidas Tecas 1021. También tienes la tranquilidad de que nuestros vehículos todos se revisaron en nuestro taller, tanto mecánicamente como legalmente. También tienes el plus de que nosotros podemos recibir tu auto a cuenta y eso te puede ahorrar un poco de dinero. Así que ya sabes dónde encontrarnos, aquí en Avenidas Tecas 1021 siempre vas a encontrar a un amigo. Y recuerda, más que clientes, amigos.",
 "palabras": [
 {
 "w": " En",
@@ -14,11 +14,11 @@
 {
 "w": " agencia",
 "s": 0.44,
-"e": 1.1
+"e": 1.2
 },
 {
 "w": " tienes",
-"s": 1.1,
+"s": 1.2,
 "e": 1.6
 },
 {
@@ -69,11 +69,11 @@
 {
 "w": " más.",
 "s": 5.4,
-"e": 5.8
+"e": 5.72
 },
 {
 "w": " En",
-"s": 8.86,
+"s": 8.88,
 "e": 8.88
 },
 {
@@ -84,7 +84,7 @@
 {
 "w": " particular,",
 "s": 9.2,
-"e": 9.68
+"e": 9.66
 },
 {
 "w": " tú",
@@ -94,16 +94,16 @@
 {
 "w": " tienes",
 "s": 10.22,
-"e": 10.56
+"e": 10.54
 },
 {
 "w": " todo",
-"s": 10.56,
-"e": 10.78
+"s": 10.54,
+"e": 10.8
 },
 {
 "w": " el",
-"s": 10.78,
+"s": 10.8,
 "e": 10.96
 },
 {
@@ -113,8 +113,8 @@
 },
 {
 "w": " fallas,",
-"s": 11.74,
-"e": 13.22
+"s": 11.72,
+"e": 13.28
 },
 {
 "w": " papeles",
@@ -134,21 +134,21 @@
 {
 "w": " incluso",
 "s": 14.96,
-"e": 15.92
+"e": 15.9
 },
 {
 "w": " poner",
-"s": 15.92,
+"s": 15.9,
 "e": 16.3
 },
 {
 "w": " en",
 "s": 16.3,
-"e": 16.56
+"e": 16.58
 },
 {
 "w": " riesgo",
-"s": 16.56,
+"s": 16.58,
 "e": 16.88
 },
 {
@@ -199,11 +199,11 @@
 {
 "w": " siempre",
 "s": 23.34,
-"e": 24.02
+"e": 24.0
 },
 {
 "w": " vas",
-"s": 24.02,
+"s": 24.0,
 "e": 24.34
 },
 {
@@ -252,33 +252,33 @@
 "e": 27.22
 },
 {
-"w": " Tiger",
+"w": " TIDER,",
 "s": 27.22,
-"e": 27.58
+"e": 27.66
 },
 {
 "w": " que",
-"s": 27.58,
-"e": 28.08
+"s": 27.66,
+"e": 28.1
 },
 {
 "w": " también",
-"s": 28.08,
-"e": 28.42
+"s": 28.1,
+"e": 28.44
 },
 {
 "w": " se",
-"s": 28.42,
+"s": 28.44,
 "e": 28.72
 },
 {
 "w": " revisaron",
 "s": 28.72,
-"e": 29.22
+"e": 29.24
 },
 {
 "w": " legalmente",
-"s": 29.22,
+"s": 29.24,
 "e": 30.0
 },
 {
@@ -299,11 +299,11 @@
 {
 "w": " tranquilidad",
 "s": 31.34,
-"e": 31.68
+"e": 31.7
 },
 {
 "w": " de",
-"s": 31.68,
+"s": 31.7,
 "e": 31.82
 },
 {
@@ -334,11 +334,11 @@
 {
 "w": " venir",
 "s": 32.92,
-"e": 33.4
+"e": 33.38
 },
 {
 "w": " a",
-"s": 33.4,
+"s": 33.38,
 "e": 33.76
 },
 {
@@ -364,7 +364,7 @@
 {
 "w": " ver.",
 "s": 35.62,
-"e": 36.02
+"e": 35.95
 },
 {
 "w": " En",
@@ -374,11 +374,11 @@
 {
 "w": " cambio,",
 "s": 39.06,
-"e": 39.4
+"e": 39.42
 },
 {
 "w": " aquí",
-"s": 39.8,
+"s": 39.82,
 "e": 39.9
 },
 {
@@ -389,16 +389,16 @@
 {
 "w": " Entre",
 "s": 40.02,
-"e": 40.2
+"e": 40.22
 },
 {
 "w": " Amigos",
-"s": 40.2,
-"e": 40.56
+"s": 40.22,
+"e": 40.54
 },
 {
 "w": " tienes",
-"s": 40.56,
+"s": 40.54,
 "e": 40.82
 },
 {
@@ -419,26 +419,31 @@
 {
 "w": " que",
 "s": 41.96,
-"e": 42.1
+"e": 42.12
 },
 {
-"w": " de",
-"s": 42.1,
-"e": 42.3
+"w": " en",
+"s": 42.12,
+"e": 42.24
+},
+{
+"w": " la",
+"s": 42.24,
+"e": 42.4
 },
 {
 "w": " entrada",
-"s": 42.3,
-"e": 42.64
+"s": 42.4,
+"e": 42.66
 },
 {
 "w": " estamos",
-"s": 42.64,
-"e": 43.26
+"s": 42.66,
+"e": 43.3
 },
 {
 "w": " ubicados",
-"s": 43.26,
+"s": 43.3,
 "e": 44.22
 },
 {
@@ -449,26 +454,26 @@
 {
 "w": " en",
 "s": 44.4,
-"e": 44.52
+"e": 44.5
 },
 {
-"w": " avenidas",
-"s": 44.52,
-"e": 44.84
+"w": " Avenidas",
+"s": 44.5,
+"e": 44.86
 },
 {
-"w": " tecas",
-"s": 44.84,
-"e": 45.2
+"w": " Tecas",
+"s": 44.86,
+"e": 45.22
 },
 {
 "w": " 1021.",
-"s": 45.2,
-"e": 45.86
+"s": 45.22,
+"e": 45.88
 },
 {
 "w": " También",
-"s": 46.52,
+"s": 46.56,
 "e": 47.0
 },
 {
@@ -484,21 +489,21 @@
 {
 "w": " tranquilidad",
 "s": 47.6,
-"e": 48.32
+"e": 48.34
 },
 {
 "w": " de",
-"s": 48.32,
+"s": 48.34,
 "e": 48.88
 },
 {
 "w": " que",
 "s": 48.88,
-"e": 49.14
+"e": 49.16
 },
 {
 "w": " nuestros",
-"s": 49.14,
+"s": 49.16,
 "e": 49.44
 },
 {
@@ -524,17 +529,17 @@
 {
 "w": " en",
 "s": 50.96,
-"e": 51.14
+"e": 51.12
 },
 {
 "w": " nuestro",
-"s": 51.14,
+"s": 51.12,
 "e": 51.38
 },
 {
 "w": " taller,",
 "s": 51.38,
-"e": 51.74
+"e": 51.76
 },
 {
 "w": " tanto",
@@ -558,7 +563,7 @@
 },
 {
 "w": " También",
-"s": 57.6,
+"s": 57.66,
 "e": 58.16
 },
 {
@@ -584,16 +589,16 @@
 {
 "w": " que",
 "s": 59.08,
-"e": 59.18
+"e": 59.2
 },
 {
 "w": " nosotros",
-"s": 59.18,
-"e": 59.48
+"s": 59.2,
+"e": 59.46
 },
 {
 "w": " podemos",
-"s": 59.48,
+"s": 59.46,
 "e": 59.82
 },
 {
@@ -649,22 +654,22 @@
 {
 "w": " un",
 "s": 63.32,
-"e": 63.54
+"e": 63.56
 },
 {
 "w": " poco",
-"s": 63.54,
+"s": 63.56,
 "e": 63.78
 },
 {
 "w": " de",
 "s": 63.78,
-"e": 65.14
+"e": 65.28
 },
 {
 "w": " dinero.",
-"s": 65.14,
-"e": 65.3
+"s": 65.28,
+"e": 65.28
 },
 {
 "w": " Así",
@@ -692,68 +697,73 @@
 "e": 68.44
 },
 {
-"w": " encontrarnos.",
+"w": " encontrarnos,",
 "s": 68.44,
 "e": 69.2
 },
 {
-"w": " Aquí,",
+"w": " aquí",
 "s": 69.42,
 "e": 69.7
 },
 {
 "w": " en",
-"s": 70.04,
+"s": 69.7,
 "e": 70.08
 },
 {
-"w": " avenidas",
+"w": " Avenidas",
 "s": 70.08,
 "e": 70.42
 },
 {
-"w": " tecas",
+"w": " Tecas",
 "s": 70.42,
 "e": 70.74
 },
 {
-"w": " 1021,",
+"w": " 1021",
 "s": 70.74,
-"e": 71.62
+"e": 71.6
 },
 {
 "w": " siempre",
-"s": 72.14,
-"e": 72.28
+"s": 71.6,
+"e": 72.26
 },
 {
 "w": " vas",
-"s": 72.28,
+"s": 72.26,
 "e": 72.5
 },
 {
 "w": " a",
 "s": 72.5,
-"e": 72.84
+"e": 72.68
 },
 {
 "w": " encontrar",
-"s": 72.84,
+"s": 72.68,
 "e": 72.86
 },
 {
-"w": " un",
+"w": " a",
 "s": 72.86,
-"e": 73.1
+"e": 73.08
+},
+{
+"w": " un",
+"s": 73.08,
+"e": 73.08
 },
 {
 "w": " amigo.",
-"s": 73.1,
-"e": 73.34
+"s": 73.08,
+"e": 73.36
 },
 {
 "w": " Y",
-"s": 73.74,
+"s": 73.76,
 "e": 74.0
 },
 {
@@ -763,7 +773,7 @@
 },
 {
 "w": " más",
-"s": 74.76,
+"s": 74.78,
 "e": 74.92
 },
 {
@@ -774,11 +784,11 @@
 {
 "w": " clientes,",
 "s": 75.1,
-"e": 75.72
+"e": 75.78
 },
 {
 "w": " amigos.",
-"s": 76.08,
+"s": 76.1,
 "e": 76.46
 }
 ]
