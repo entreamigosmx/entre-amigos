@@ -1198,7 +1198,9 @@
   ],
   "nombre": "Mazda 2",
   "version": "Hatchback i Grand Touring · Automático",
-  "gancho": "Un solo dueño. Factura original. Ideal para la ciudad y como primer auto."
+  "gancho": "Un solo dueño. Factura original. Ideal para la ciudad y como primer auto.",
+  "video": "fotos/mazda-2-hatchback-2023/video.mp4",
+  "videoPoster": "fotos/mazda-2-hatchback-2023/video.jpg"
  },
  {
   "title": "Jeep Grand Cherokee Limited Blindada 2019",
