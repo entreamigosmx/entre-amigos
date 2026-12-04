@@ -50,7 +50,7 @@ function textos(a, conPrecio) {
     : a.arrendamiento ? 'Crédito con enganche desde 35% o arrendamiento. Recibimos tu auto a cuenta.'
     : 'Crédito con enganche desde 35%. Recibimos tu auto a cuenta.';
   const redes = [
-    `${titulo}`, '', datos, precio, '',
+    `${titulo}`, '', ...(a.gancho ? [a.gancho] : []), datos, precio, '',
     oferta,
     'Escríbenos por WhatsApp: 33 3306 3319',
     'Visítanos en Av. Aztecas 1021, Col. Monraz, Guadalajara.', '',

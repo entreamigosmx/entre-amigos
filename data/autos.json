@@ -1166,6 +1166,43 @@
   "portada": true
  },
  {
+  "title": "Mazda 2 Hatchback 2023",
+  "slug": "mazda-2-hatchback-2023",
+  "marca": "Mazda",
+  "modelo": "2 Hatchback",
+  "anio": 2023,
+  "precio": 259000,
+  "precioEspecial": false,
+  "categoria": "Hatchback",
+  "kilometraje": 30172,
+  "transmision": "Automática",
+  "combustible": "Gasolina",
+  "disponible": true,
+  "destacado": true,
+  "orden": 1.6,
+  "galeria": [
+   "fotos/mazda-2-hatchback-2023/01.jpg",
+   "fotos/mazda-2-hatchback-2023/02.jpg",
+   "fotos/mazda-2-hatchback-2023/03.jpg",
+   "fotos/mazda-2-hatchback-2023/04.jpg",
+   "fotos/mazda-2-hatchback-2023/05.jpg",
+   "fotos/mazda-2-hatchback-2023/06.jpg",
+   "fotos/mazda-2-hatchback-2023/07.jpg",
+   "fotos/mazda-2-hatchback-2023/08.jpg",
+   "fotos/mazda-2-hatchback-2023/09.jpg"
+  ],
+  "descripcion": "<p>Hatchback i Grand Touring automático de un solo dueño, con factura original y 30,172 km. Interiores en piel, económico en gasolina y fácil de estacionar: ideal para la ciudad y para tu primer auto.</p><h4>Lo que lo hace buena compra</h4><ul><li>Un solo dueño</li><li>Factura original</li><li>30,172 km</li><li>Revisado por nuestro taller antes de entregarse</li></ul><h4>Motor</h4><ul><li>Motor 1.5L Skyactiv-G de 4 cilindros</li><li>Transmisión automática de 6 velocidades</li><li>Bajo consumo de gasolina</li></ul><h4>Interior y tecnología</h4><ul><li>Asientos en piel</li><li>Pantalla central Mazda Connect</li><li>Volante forrado con controles</li><li>Encendido con botón</li></ul><h4>Exterior</h4><ul><li>Color gris</li><li>Rines de aluminio</li><li>Faros LED</li></ul><p>Tomamos tu auto a cuenta y contamos con opciones de financiamiento con los mejores bancos y financieras. Agenda tu visita en Entre Amigos, Guadalajara, Jalisco.</p>",
+  "foto": "fotos/mazda-2-hatchback-2023/01.jpg",
+  "categorias": [
+   "Hatchbacks"
+  ],
+  "nombre": "Mazda 2",
+  "version": "Hatchback i Grand Touring · Automático",
+  "gancho": "Un solo dueño. Factura original. Ideal para la ciudad y como primer auto.",
+  "video": "fotos/mazda-2-hatchback-2023/video.mp4",
+  "videoPoster": "fotos/mazda-2-hatchback-2023/video.jpg"
+ },
+ {
   "title": "Jeep Grand Cherokee Limited Blindada 2019",
   "slug": "jeep-grand-cherokee-limited-blindada-2019",
   "marca": "Jeep",
