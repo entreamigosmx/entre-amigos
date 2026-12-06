@@ -54,7 +54,7 @@ function textos(a, conPrecio) {
     oferta,
     'Escríbenos por WhatsApp: 33 3306 3319',
     'Visítanos en Av. Aztecas 1021, Col. Monraz, Guadalajara.', '',
-    'Fotos, video y ficha completa en el enlace del perfil.', '',
+    (a.video ? 'Fotos, video y ficha completa' : 'Fotos y ficha completa') + ' en el enlace del perfil.', '',
     'Más que clientes, amigos.', '', [...new Set(tags)].join(' '),
   ].join('\n');
   const facebook = redes.replace('en el enlace del perfil.', `aquí: https://${ficha}`);
@@ -99,7 +99,7 @@ function historiaHTML(a, foto, conPrecio) {
 <div style="font-size:44px;font-weight:600;color:#d7dbd1;margin-top:12px">${(a.version || '').replace(/ · /g, ' ')}</div>
 <div style="display:flex;gap:14px;margin-top:26px;flex-wrap:wrap">${datos.map(d => `<span style="border:2px solid rgba(243,244,239,.35);border-radius:999px;padding:8px 24px;font-size:32px;font-weight:600">${d}</span>`).join('')}</div>
 ${precio}</div>
-<div style="position:absolute;left:64px;right:64px;bottom:240px;text-align:center;font-size:34px;font-weight:600;color:#d7dbd1">Fotos, video y ficha completa en<br><b style="color:#f3f4ef;font-size:44px">ventaentreamigos.com</b></div>
+<div style="position:absolute;left:64px;right:64px;bottom:240px;text-align:center;font-size:34px;font-weight:600;color:#d7dbd1">${a.video ? "Fotos, video y ficha completa" : "Fotos y ficha completa"} en<br><b style="color:#f3f4ef;font-size:44px">ventaentreamigos.com</b></div>
 </body></html>`;
 }
 
