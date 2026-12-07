@@ -1,0 +1,21 @@
+{
+ "voz": "71Wro1HfgaWziywnWXPM",
+ "modelo": "eleven_v3",
+ "estabilidad": 0.5,
+ "estilo": 0.0,
+ "velocidad": 1.0,
+ "segmentos": [
+  {
+   "id": "a",
+   "texto": "Y el siguiente... puede ser el tuyo. Escríbeme por WhatsApp."
+  },
+  {
+   "id": "b",
+   "texto": "Tu auto también merece verse así. Escríbeme, y te lo dejo listo."
+  },
+  {
+   "id": "c",
+   "texto": "Mándame una foto de tu auto por WhatsApp, y te digo cómo te queda."
+  }
+ ]
+}
