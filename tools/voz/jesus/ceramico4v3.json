@@ -1,13 +1,13 @@
 {
  "voz": "71Wro1HfgaWziywnWXPM",
  "modelo": "eleven_v3",
- "estabilidad": 0.0,
+ "estabilidad": 0.5,
  "estilo": 0.0,
  "velocidad": 1.0,
  "segmentos": [
   {
    "id": "todo",
-   "texto": "[confident] ¡Esto no es cera! [excited] ¡Es cerámico! [warm] Aquí en Entre Amigos lo aplicamos a mano, panel por panel. [impressed] Y mira nada más ese brillo... ¡parece espejo! [confident] Repele el agua, repele el polvo, y tu auto lo lavas en minutos. Lo protege del sol, y te lo entregamos detallado, por dentro y por fuera. [proud] Un año protegido. [curious] ¿Lo quieres así? [friendly] Mándame un WhatsApp, y te lo cotizo."
+   "texto": "¡Esto no es cera... es cerámico! Aquí en Entre Amigos lo aplicamos a mano, panel por panel. Y mira nada más ese brillo... parece espejo. Repele el agua, repele el polvo, y tu auto lo lavas en minutos. Lo protege del sol, y te lo entregamos detallado, por dentro y por fuera. Un año protegido. [curious] ¿Lo quieres así? Mándame un WhatsApp, y te lo cotizo."
   }
  ]
 }
