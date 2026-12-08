@@ -1,0 +1,65 @@
+{
+"texto": "¿Quieres estrenar esta Navidad? Tenemos tres opciones que nos acaban de llegar.",
+"palabras": [
+{
+"w": " ¿Quieres",
+"s": 0.0,
+"e": 1.14
+},
+{
+"w": " estrenar",
+"s": 1.14,
+"e": 1.66
+},
+{
+"w": " esta",
+"s": 1.66,
+"e": 1.84
+},
+{
+"w": " Navidad?",
+"s": 1.84,
+"e": 2.4
+},
+{
+"w": " Tenemos",
+"s": 2.96,
+"e": 3.22
+},
+{
+"w": " tres",
+"s": 3.22,
+"e": 3.48
+},
+{
+"w": " opciones",
+"s": 3.48,
+"e": 4.02
+},
+{
+"w": " que",
+"s": 4.02,
+"e": 4.2
+},
+{
+"w": " nos",
+"s": 4.2,
+"e": 4.34
+},
+{
+"w": " acaban",
+"s": 4.34,
+"e": 4.7
+},
+{
+"w": " de",
+"s": 4.7,
+"e": 4.84
+},
+{
+"w": " llegar.",
+"s": 4.84,
+"e": 5.16
+}
+]
+}

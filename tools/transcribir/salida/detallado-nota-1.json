@@ -1,0 +1,75 @@
+{
+"texto": "¿Estás listo para estrenar esta Navidad con estas tres opciones que acaban de llegar?",
+"palabras": [
+{
+"w": " ¿Estás",
+"s": 0.0,
+"e": 1.04
+},
+{
+"w": " listo",
+"s": 1.04,
+"e": 1.38
+},
+{
+"w": " para",
+"s": 1.38,
+"e": 1.6
+},
+{
+"w": " estrenar",
+"s": 1.6,
+"e": 2.0
+},
+{
+"w": " esta",
+"s": 2.0,
+"e": 2.16
+},
+{
+"w": " Navidad",
+"s": 2.16,
+"e": 2.82
+},
+{
+"w": " con",
+"s": 2.82,
+"e": 3.32
+},
+{
+"w": " estas",
+"s": 3.32,
+"e": 3.6
+},
+{
+"w": " tres",
+"s": 3.6,
+"e": 3.8
+},
+{
+"w": " opciones",
+"s": 3.8,
+"e": 4.26
+},
+{
+"w": " que",
+"s": 4.26,
+"e": 4.44
+},
+{
+"w": " acaban",
+"s": 4.44,
+"e": 4.8
+},
+{
+"w": " de",
+"s": 4.8,
+"e": 4.98
+},
+{
+"w": " llegar?",
+"s": 4.98,
+"e": 5.28
+}
+]
+}
