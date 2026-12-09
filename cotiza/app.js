@@ -2680,10 +2680,13 @@ function fichaBind(p) {
   if (p.clienteUid && !MIGR[p.id]) {
     MIGR[p.id] = 1;
     getDocs(collection(db, "expedientes", "p_" + p.id, "archivos")).then(async (sn) => {
+      // Uno por uno: si un archivo viejo no es válido, se queda donde está (no se borra) y se siguen pasando los demás.
       for (const d of sn.docs) {
-        const ya = await getDoc(doc(db, "expedientes", p.clienteUid, "archivos", d.id));
-        if (!ya.exists()) { await setDoc(doc(db, "expedientes", p.clienteUid, "archivos", d.id), d.data()); updateDoc(doc(db, "usuarios", p.clienteUid), { ["docs." + d.id]: d.data().estado }).catch(() => {}); }
-        await deleteDoc(d.ref);
+        try {
+          const ya = await getDoc(doc(db, "expedientes", p.clienteUid, "archivos", d.id));
+          if (!ya.exists()) { await setDoc(doc(db, "expedientes", p.clienteUid, "archivos", d.id), d.data()); updateDoc(doc(db, "usuarios", p.clienteUid), { ["docs." + d.id]: d.data().estado }).catch(() => {}); }
+          await deleteDoc(d.ref);
+        } catch (e) {}
       }
     }).catch(() => {});
   }
@@ -3233,17 +3236,19 @@ function docsCard(box, uid, admin, opts = {}) {
       <div class="head"><h2>${admin ? "Documentos" : "Mis documentos"}</h2><span class="muted">${done} de ${Object.keys(DOCS).length}</span></div>
       ${admin ? `<p class="muted" style="margin:0">Tú decides: aprueba, aprueba con observación o rechaza con el motivo. También puedes subir tú lo que te mandan por WhatsApp (queda aprobado).</p>` : `<p class="muted">Adelanta tus documentos para que tu préstamo esté listo más rápido. Puedes tomarles foto con tu celular.</p>`}
       <div class="list">${Object.entries(DOCS).map(([k, t]) => {
-        const f = FILES[k], na = f && f.estado === "noaplica", st = f ? (na ? ["No aplica", ""] : DEST[f.estado] || DEST.pendiente) : null;
-        const puedeSubir = admin || !f || (f.estado !== "aprobado" && !na);
+        const f = FILES[k], na = f && f.estado === "noaplica", bloq = f && !na && !safeData(f.data);
+        const st = f ? (na ? ["No aplica", ""] : bloq ? ["Bloqueado", "no"] : DEST[f.estado] || DEST.pendiente) : null;
+        const puedeSubir = admin || !f || bloq || (f.estado !== "aprobado" && !na);
         return `<div class="item"><div class="item-top"><b>${t}</b>${st ? `<span class="pill ${st[1]}">${st[0]}</span>` : `<span class="pill">Falta</span>`}</div>
           ${f && !na ? `<div class="item-mid">Subido el ${fcorta(new Date(f.fecha))}${f.fechaDoc ? " · Fecha del comprobante: " + fcorta(new Date(f.fechaDoc + "T12:00:00")) : ""}${viejo(f.fechaDoc) ? ` <span class="pill warn">Más de 3 meses</span>` : ""}</div>` : ""}
+          ${bloq ? `<div class="item-mid" data-bloq="${k}">${admin ? "Este archivo no es una foto ni un PDF válido y no se abre por seguridad. Bórralo o pide que lo suban otra vez." : "Este archivo no se pudo abrir. Súbelo otra vez, por favor."}</div>` : ""}
           ${f && f.nota ? `<div class="item-mid"><b>${f.estado === "rechazado" ? "Motivo" : "Nota"}:</b> ${esc(f.nota)}</div>` : ""}
           ${k === "domicilio" && puedeSubir && !(admin && f) ? `<label>Fecha que aparece en el comprobante${admin ? " (opcional)" : ""}<input type="date" data-fd="${k}" max="${today()}"></label>` : ""}
           <div class="item-bot">
             ${puedeSubir ? `<label class="btn sm" style="cursor:pointer">${f && !na ? "Reemplazar" : admin ? "Agregar foto o PDF" : "Subir foto o PDF"}<input type="file" accept="image/*,application/pdf" data-up="${k}" hidden></label>` : ""}
             ${f && !na ? `<button class="btn sm" type="button" data-see="${k}">Ver en grande</button>` : ""}
-            ${admin && f && !na && f.estado !== "aprobado" ? `<button class="btn sm primary" type="button" data-ap="${k}">Aprobar</button>` : ""}
-            ${admin && f && !na ? `<button class="link" type="button" data-dec="${k}">${OPENF === k ? "Cerrar" : "Aprobar con nota o rechazar"}</button>` : ""}
+            ${admin && f && !na && !bloq && f.estado !== "aprobado" ? `<button class="btn sm primary" type="button" data-ap="${k}">Aprobar</button>` : ""}
+            ${admin && f && !na && !bloq ? `<button class="link" type="button" data-dec="${k}">${OPENF === k ? "Cerrar" : "Aprobar con nota o rechazar"}</button>` : ""}
             ${admin && !f ? `<button class="link" type="button" data-na="${k}">No aplica</button>` : ""}
             ${admin && f ? `<button class="link del" type="button" data-rm="${k}">${na ? "Quitar \"no aplica\"" : "Borrar"}</button>` : ""}
           </div>
@@ -3264,17 +3269,18 @@ function docsCard(box, uid, admin, opts = {}) {
       } catch (e) { er.className = "err"; er.textContent = e.message || "No se pudo subir. Intenta de nuevo."; }
     }));
     box.querySelectorAll("[data-see]").forEach((b) => (b.onclick = () => verDoc(FILES[b.dataset.see], DOCS[b.dataset.see])));
-    const setEst = (k, estado, nota) => Promise.all([updateDoc(doc(db, "expedientes", uid, "archivos", k), { estado, nota }), updateDoc(doc(db, "usuarios", uid), { ["docs." + k]: estado }).catch(() => {})]);
+    const setEst = (k, estado, nota) => Promise.all([updateDoc(doc(db, "expedientes", uid, "archivos", k), { estado, nota }), updateDoc(doc(db, "usuarios", uid), { ["docs." + k]: estado }).catch(() => {})])
+      .catch((e) => { const er = box.querySelector(`[data-er="${k}"]`); if (er) { er.hidden = false; er.className = "err"; er.textContent = "No se pudo guardar. Intenta de nuevo."; } return false; });
     const avisaDoc = (k, ok, nota) => {
       if (!admin) return; const u = USERS.find((x) => x.uid === uid) || opts.who || {};
       notice(u.nombre || "", u.telefono, ok ? `Hola ${u.nombre || ""}, ya revisamos tu ${DOCS[k]} y quedó aprobado.${nota ? " " + nota + "." : ""} Gracias.\n\nEntre Amigos` : `Hola ${u.nombre || ""}, revisamos tu ${DOCS[k]} y necesitamos que lo subas de nuevo.${nota ? "\nMotivo: " + nota : ""}\n\nPuedes hacerlo aquí:\n${PORTAL()}\n\nEntre Amigos`, ok ? "Documento aprobado" : "Documento rechazado", u.email);
     };
-    box.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => setEst(b.dataset.ap, "aprobado", "").then(() => avisaDoc(b.dataset.ap, true, ""))));
+    box.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => setEst(b.dataset.ap, "aprobado", "").then((r) => r && avisaDoc(b.dataset.ap, true, ""))));
     box.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { OPENF = OPENF === b.dataset.dec ? "" : b.dataset.dec; render(); }));
     box.querySelectorAll("form[data-decf]").forEach((f) => f.querySelectorAll("button[data-d]").forEach((btn) => (btn.onclick = (e) => {
       e.preventDefault(); const k = f.dataset.decf, nota = f.querySelector("[name=nota]").value.trim(), d = btn.dataset.d;
       if (d === "rechazado" && !nota) { f.querySelector("[name=nota]").focus(); f.querySelector("[name=nota]").placeholder = "Escribe el motivo para que el cliente sepa qué corregir"; return; }
-      OPENF = ""; setEst(k, d, nota).then(() => avisaDoc(k, d === "aprobado", nota));
+      OPENF = ""; setEst(k, d, nota).then((r) => r && avisaDoc(k, d === "aprobado", nota));
     })));
     box.querySelectorAll("[data-na]").forEach((b) => (b.onclick = async () => {
       const k = b.dataset.na;
