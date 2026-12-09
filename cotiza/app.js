@@ -7,6 +7,7 @@ import {
   getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, onSnapshot, arrayUnion, deleteField, getDocs,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { num, mxn, mxn2, GARANTIAS, GN, corridaMensual, corridaSemanal, factorGarantia, fechaPago, fcorta, avance, avanceInteres, vencido, desglosePagos, estadoCuenta, liquidacion, pagosInversion } from "./calc.js?v=14";
+import { safeData, verDoc, fileToData, miniaturaHTML } from "./archivos.js?v=1";
 
 const CONF = {
   apiKey: "AIzaSyDrp5lK7COul0RaI4nvN1vOx5sQ5tSJIW8",
@@ -1271,14 +1272,14 @@ function vOfrecidos() {
         <div class="actions" style="margin-top:6px"><button class="btn sm${open ? "" : " primary"}" type="button" data-vopen="${v.id}">${open ? "Ocultar fotos" : "Ver fotos y factura"}</button>
           <label class="inline">Estado <select data-vest="${v.id}">${Object.entries(VEST).map(([k, t]) => `<option value="${k}"${k === v.estado ? " selected" : ""}>${t}</option>`).join("")}</select></label>
           <button class="btn sm danger" type="button" data-vdel="${v.id}">Borrar</button></div>
-        ${open ? (F ? `<div class="vgal">${F.map((f) => `<a href="${f.data}" target="_blank" rel="noopener" data-vimg><img src="${f.data}" alt="${esc(SLOTN[f.slot] || f.slot)}" loading="lazy"><span>${esc(SLOTN[f.slot] || "Extra")}</span></a>`).join("")}</div>` : `<p class="muted">Cargando fotos…</p>`) : ""}
+        ${open ? (F ? `<div class="vgal">${F.map((f) => miniaturaHTML(f.data, SLOTN[f.slot] || "Extra")).join("")}</div>` : `<p class="muted">Cargando fotos…</p>`) : ""}
       </div>`;
     }).join("") : `<p class="muted">Todavía no hay autos ofrecidos.</p>`}</div></div>`;
   bindAutosSeg();
   $("v-ver") && ($("v-ver").onclick = () => { VVER = !VVER; vAutos(); });
   $("panel").querySelectorAll("[data-vopen]").forEach((b) => (b.onclick = () => { VOPEN = VOPEN === b.dataset.vopen ? "" : b.dataset.vopen; vAutos(); }));
   $("panel").querySelectorAll("select[data-vest]").forEach((s) => (s.onchange = () => updateDoc(doc(db, "ventas", s.dataset.vest), { estado: s.value })));
-  $("panel").querySelectorAll("[data-vimg]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); const w = window.open(); if (w) { w.document.write(`<title>Foto</title><body style="margin:0;background:#000"><img src="${a.querySelector("img").src}" style="width:100%">`); } }));
+  $("panel").querySelectorAll("[data-vimg]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); const w = window.open(); if (w) { const src = safeData(a.querySelector("img")?.src); if (src) w.document.write(`<title>Foto</title><body style="margin:0;background:#000"><img src="${esc(src)}" style="width:100%">`); } }));
   $("panel").querySelectorAll("[data-vdel]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez para borrarlo con sus fotos"; return; }
     b.disabled = true; const id = b.dataset.vdel;
@@ -1289,7 +1290,7 @@ function vOfrecidos() {
 }
 
 /* ---------- Reglas de seguridad: se publican desde la app con un toque ---------- */
-const RULES_V = 5; // subir este número cada vez que cambie firestore.rules
+const RULES_V = 6; // subir este número cada vez que cambie firestore.rules
 let RULES_CUR = null;
 async function publicarReglas(btn, out) {
   const say = (t, ok) => { out.textContent = t; out.className = ok ? "ok" : "err"; out.hidden = false; };
@@ -2679,10 +2680,13 @@ function fichaBind(p) {
   if (p.clienteUid && !MIGR[p.id]) {
     MIGR[p.id] = 1;
     getDocs(collection(db, "expedientes", "p_" + p.id, "archivos")).then(async (sn) => {
+      // Uno por uno: si un archivo viejo no es válido, se queda donde está (no se borra) y se siguen pasando los demás.
       for (const d of sn.docs) {
-        const ya = await getDoc(doc(db, "expedientes", p.clienteUid, "archivos", d.id));
-        if (!ya.exists()) { await setDoc(doc(db, "expedientes", p.clienteUid, "archivos", d.id), d.data()); updateDoc(doc(db, "usuarios", p.clienteUid), { ["docs." + d.id]: d.data().estado }).catch(() => {}); }
-        await deleteDoc(d.ref);
+        try {
+          const ya = await getDoc(doc(db, "expedientes", p.clienteUid, "archivos", d.id));
+          if (!ya.exists()) { await setDoc(doc(db, "expedientes", p.clienteUid, "archivos", d.id), d.data()); updateDoc(doc(db, "usuarios", p.clienteUid), { ["docs." + d.id]: d.data().estado }).catch(() => {}); }
+          await deleteDoc(d.ref);
+        } catch (e) {}
       }
     }).catch(() => {});
   }
@@ -3219,36 +3223,6 @@ const DEST = { pendiente: ["En revisión", "warn"], aprobado: ["Aprobado", "ok"]
 let DOCS_OPEN = "", docsUnsub = null;
 const docCount = (u) => { const d = u.docs || {}; const n = Object.keys(DOCS_BASE).filter((k) => d[k]).length; return `(${n}/${Object.keys(DOCS_BASE).length})`; };
 
-const BLOBS = {};
-function blobUrl(dataUrl) {
-  if (BLOBS[dataUrl.length + dataUrl.slice(-40)]) return BLOBS[dataUrl.length + dataUrl.slice(-40)];
-  const [h, b64] = dataUrl.split(","), mime = (h.match(/data:([^;]+)/) || [])[1] || "application/octet-stream";
-  const bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return (BLOBS[dataUrl.length + dataUrl.slice(-40)] = URL.createObjectURL(new Blob([arr], { type: mime })));
-}
-function fileToData(file) {
-  return new Promise((ok, bad) => {
-    if (file.type === "application/pdf") {
-      if (file.size > 650000) return bad(new Error("El PDF pesa más de 650 KB. Mejor tómale una foto o captura de pantalla."));
-      const fr = new FileReader(); fr.onload = () => ok({ data: fr.result, mime: "application/pdf" }); fr.onerror = () => bad(new Error("No se pudo leer el archivo.")); fr.readAsDataURL(file); return;
-    }
-    if (!file.type.startsWith("image/")) return bad(new Error("Sube una foto o un PDF."));
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const tryq = (max, q) => {
-        const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");
-        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        return c.toDataURL("image/jpeg", q);
-      };
-      let d = tryq(1800, 0.75); if (d.length > 850000) d = tryq(1400, 0.65); if (d.length > 850000) d = tryq(1100, 0.6);
-      d.length > 900000 ? bad(new Error("La foto es demasiado pesada. Intenta con otra.")) : ok({ data: d, mime: "image/jpeg" });
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); bad(new Error("No se pudo abrir la foto.")); };
-    img.src = url;
-  });
-}
 const DOCS_EXTRA = { factura: "Factura endosada", tarjeta: "Tarjeta de circulación", otro: "Otro documento" };
 function docsCard(box, uid, admin, opts = {}) {
   const DOCS = opts.extra ? { ...DOCS_BASE, ...DOCS_EXTRA } : DOCS_BASE;
@@ -3262,17 +3236,19 @@ function docsCard(box, uid, admin, opts = {}) {
       <div class="head"><h2>${admin ? "Documentos" : "Mis documentos"}</h2><span class="muted">${done} de ${Object.keys(DOCS).length}</span></div>
       ${admin ? `<p class="muted" style="margin:0">Tú decides: aprueba, aprueba con observación o rechaza con el motivo. También puedes subir tú lo que te mandan por WhatsApp (queda aprobado).</p>` : `<p class="muted">Adelanta tus documentos para que tu préstamo esté listo más rápido. Puedes tomarles foto con tu celular.</p>`}
       <div class="list">${Object.entries(DOCS).map(([k, t]) => {
-        const f = FILES[k], na = f && f.estado === "noaplica", st = f ? (na ? ["No aplica", ""] : DEST[f.estado] || DEST.pendiente) : null;
-        const puedeSubir = admin || !f || (f.estado !== "aprobado" && !na);
+        const f = FILES[k], na = f && f.estado === "noaplica", bloq = f && !na && !safeData(f.data);
+        const st = f ? (na ? ["No aplica", ""] : bloq ? ["Bloqueado", "no"] : DEST[f.estado] || DEST.pendiente) : null;
+        const puedeSubir = admin || !f || bloq || (f.estado !== "aprobado" && !na);
         return `<div class="item"><div class="item-top"><b>${t}</b>${st ? `<span class="pill ${st[1]}">${st[0]}</span>` : `<span class="pill">Falta</span>`}</div>
           ${f && !na ? `<div class="item-mid">Subido el ${fcorta(new Date(f.fecha))}${f.fechaDoc ? " · Fecha del comprobante: " + fcorta(new Date(f.fechaDoc + "T12:00:00")) : ""}${viejo(f.fechaDoc) ? ` <span class="pill warn">Más de 3 meses</span>` : ""}</div>` : ""}
+          ${bloq ? `<div class="item-mid" data-bloq="${k}">${admin ? "Este archivo no es una foto ni un PDF válido y no se abre por seguridad. Bórralo o pide que lo suban otra vez." : "Este archivo no se pudo abrir. Súbelo otra vez, por favor."}</div>` : ""}
           ${f && f.nota ? `<div class="item-mid"><b>${f.estado === "rechazado" ? "Motivo" : "Nota"}:</b> ${esc(f.nota)}</div>` : ""}
           ${k === "domicilio" && puedeSubir && !(admin && f) ? `<label>Fecha que aparece en el comprobante${admin ? " (opcional)" : ""}<input type="date" data-fd="${k}" max="${today()}"></label>` : ""}
           <div class="item-bot">
             ${puedeSubir ? `<label class="btn sm" style="cursor:pointer">${f && !na ? "Reemplazar" : admin ? "Agregar foto o PDF" : "Subir foto o PDF"}<input type="file" accept="image/*,application/pdf" data-up="${k}" hidden></label>` : ""}
             ${f && !na ? `<button class="btn sm" type="button" data-see="${k}">Ver en grande</button>` : ""}
-            ${admin && f && !na && f.estado !== "aprobado" ? `<button class="btn sm primary" type="button" data-ap="${k}">Aprobar</button>` : ""}
-            ${admin && f && !na ? `<button class="link" type="button" data-dec="${k}">${OPENF === k ? "Cerrar" : "Aprobar con nota o rechazar"}</button>` : ""}
+            ${admin && f && !na && !bloq && f.estado !== "aprobado" ? `<button class="btn sm primary" type="button" data-ap="${k}">Aprobar</button>` : ""}
+            ${admin && f && !na && !bloq ? `<button class="link" type="button" data-dec="${k}">${OPENF === k ? "Cerrar" : "Aprobar con nota o rechazar"}</button>` : ""}
             ${admin && !f ? `<button class="link" type="button" data-na="${k}">No aplica</button>` : ""}
             ${admin && f ? `<button class="link del" type="button" data-rm="${k}">${na ? "Quitar \"no aplica\"" : "Borrar"}</button>` : ""}
           </div>
@@ -3293,17 +3269,18 @@ function docsCard(box, uid, admin, opts = {}) {
       } catch (e) { er.className = "err"; er.textContent = e.message || "No se pudo subir. Intenta de nuevo."; }
     }));
     box.querySelectorAll("[data-see]").forEach((b) => (b.onclick = () => verDoc(FILES[b.dataset.see], DOCS[b.dataset.see])));
-    const setEst = (k, estado, nota) => Promise.all([updateDoc(doc(db, "expedientes", uid, "archivos", k), { estado, nota }), updateDoc(doc(db, "usuarios", uid), { ["docs." + k]: estado }).catch(() => {})]);
+    const setEst = (k, estado, nota) => Promise.all([updateDoc(doc(db, "expedientes", uid, "archivos", k), { estado, nota }), updateDoc(doc(db, "usuarios", uid), { ["docs." + k]: estado }).catch(() => {})])
+      .catch((e) => { const er = box.querySelector(`[data-er="${k}"]`); if (er) { er.hidden = false; er.className = "err"; er.textContent = "No se pudo guardar. Intenta de nuevo."; } return false; });
     const avisaDoc = (k, ok, nota) => {
       if (!admin) return; const u = USERS.find((x) => x.uid === uid) || opts.who || {};
       notice(u.nombre || "", u.telefono, ok ? `Hola ${u.nombre || ""}, ya revisamos tu ${DOCS[k]} y quedó aprobado.${nota ? " " + nota + "." : ""} Gracias.\n\nEntre Amigos` : `Hola ${u.nombre || ""}, revisamos tu ${DOCS[k]} y necesitamos que lo subas de nuevo.${nota ? "\nMotivo: " + nota : ""}\n\nPuedes hacerlo aquí:\n${PORTAL()}\n\nEntre Amigos`, ok ? "Documento aprobado" : "Documento rechazado", u.email);
     };
-    box.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => setEst(b.dataset.ap, "aprobado", "").then(() => avisaDoc(b.dataset.ap, true, ""))));
+    box.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => setEst(b.dataset.ap, "aprobado", "").then((r) => r && avisaDoc(b.dataset.ap, true, ""))));
     box.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { OPENF = OPENF === b.dataset.dec ? "" : b.dataset.dec; render(); }));
     box.querySelectorAll("form[data-decf]").forEach((f) => f.querySelectorAll("button[data-d]").forEach((btn) => (btn.onclick = (e) => {
       e.preventDefault(); const k = f.dataset.decf, nota = f.querySelector("[name=nota]").value.trim(), d = btn.dataset.d;
       if (d === "rechazado" && !nota) { f.querySelector("[name=nota]").focus(); f.querySelector("[name=nota]").placeholder = "Escribe el motivo para que el cliente sepa qué corregir"; return; }
-      OPENF = ""; setEst(k, d, nota).then(() => avisaDoc(k, d === "aprobado", nota));
+      OPENF = ""; setEst(k, d, nota).then((r) => r && avisaDoc(k, d === "aprobado", nota));
     })));
     box.querySelectorAll("[data-na]").forEach((b) => (b.onclick = async () => {
       const k = b.dataset.na;
@@ -3320,15 +3297,7 @@ function docsCard(box, uid, admin, opts = {}) {
   docsUnsub = onSnapshot(collection(db, "expedientes", uid, "archivos"), (snap) => { FILES = {}; snap.docs.forEach((d) => (FILES[d.id] = d.data())); render(); }, () => { box.innerHTML = ""; });
   render();
 }
-// Visor a pantalla completa (se puede hacer zoom con los dedos).
-function verDoc(f, titulo) {
-  if (!f || !f.data) return;
-  const ov = document.createElement("div"); ov.className = "viewer";
-  ov.innerHTML = `<div class="vbar"><b>${esc(titulo || "Documento")}</b><span>${f.mime === "application/pdf" ? `<a class="btn sm" href="${blobUrl(f.data)}" target="_blank" rel="noopener">Abrir PDF</a> ` : ""}<button class="btn sm primary" type="button">Cerrar</button></span></div>
-    <div class="vbody">${f.mime === "application/pdf" ? `<iframe src="${blobUrl(f.data)}" title="${esc(titulo || "")}"></iframe>` : `<img src="${f.data}" alt="${esc(titulo || "")}">`}</div>`;
-  ov.querySelector("button").onclick = () => ov.remove();
-  document.body.appendChild(ov);
-}
+// Visor de archivos: ver archivos.js (verDoc).
 
 
 /* ---------- Agenda de cobranza (admin) ---------- */

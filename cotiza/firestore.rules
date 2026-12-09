@@ -1,5 +1,7 @@
 rules_version = '2';
-// Versión 5. Se publican desde la app (Ajustes > Publicar reglas ahora).
+// Versión 6. Se publican desde la app (Ajustes > Publicar reglas ahora).
+// v6: archivos validados por su contenido real (fotos JPEG/PNG/WebP y PDF), comprobantes con lista de campos.
+// Si hubiera que revertir, NUNCA volver a una versión sin archivoOk/fotoOk/mimeOk.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
@@ -14,6 +16,15 @@ service cloud.firestore {
     // Administradora de una empresa con convenio: solo ve lo de su empresa.
     function emp() { return signed() && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid)) && myRol() == 'empresa'; }
     function miEmpresa() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.get('empresa', ''); }
+    // Archivo guardado como texto (data URL): la firma real (primeros bytes) debe ser de foto o PDF y pesar menos de 1 MB.
+    // JPEG = /9j/, PNG = iVBORw0KGgo, WebP = RIFF....WEBP, PDF = %PDF- (JVBERi0 en base64).
+    function archivoOk(d) {
+      return d is string && d.size() < 1000000
+        && d.matches('^data:(image/jpeg;base64,/9j/|image/png;base64,iVBORw0KGgo|image/webp;base64,UklGR[A-Za-z0-9+/]{6}XRUJQ|application/pdf;base64,JVBERi0)[A-Za-z0-9+/]*=*$');
+    }
+    function fotoOk(d) { return archivoOk(d) && d.matches('^data:image/jpeg;base64,.*'); }
+    // El campo "mime" debe coincidir con el tipo real del archivo.
+    function mimeOk(m) { return m in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] && request.resource.data.data.matches('^data:' + m + ';base64,.*'); }
     match /usuarios/{uid} {
       allow read: if admin() || (signed() && request.auth.uid == uid);
       allow create: if signed() && request.auth.uid == uid
@@ -53,7 +64,7 @@ service cloud.firestore {
     match /expedientes/{uid}/archivos/{tipo} {
       allow read: if admin() || (signed() && request.auth.uid == uid);
       allow create, update: if (admin() || (signed() && request.auth.uid == uid && request.resource.data.estado == 'pendiente'))
-        && request.resource.data.data.size() < 1000000;
+        && archivoOk(request.resource.data.data) && mimeOk(request.resource.data.get('mime', ''));
       allow delete: if admin();
     }
     match /solicitudes/{id} {
@@ -73,7 +84,7 @@ service cloud.firestore {
       match /docs/{k} {
         allow create: if k in ['ine_f', 'ine_r', 'domicilio', 'nomina']
           && get(/databases/$(database)/documents/solicitudes/$(id)).data.estado == 'nueva'
-          && request.resource.data.keys().hasOnly(['data']) && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+          && request.resource.data.keys().hasOnly(['data']) && fotoOk(request.resource.data.data);
         allow read, delete: if admin();
         allow read: if emp() && get(/databases/$(database)/documents/solicitudes/$(id)).data.get('empresa', '') == miEmpresa();
       }
@@ -91,7 +102,7 @@ service cloud.firestore {
           && exists(/databases/$(database)/documents/ventas/$(id))
           && get(/databases/$(database)/documents/ventas/$(id)).data.estado == 'nueva'
           && request.resource.data.keys().hasOnly(['slot', 'i', 'data'])
-          && request.resource.data.data is string && request.resource.data.data.size() < 1000000;
+          && fotoOk(request.resource.data.data);
         allow read, delete: if admin();
       }
     }
@@ -123,12 +134,25 @@ service cloud.firestore {
     }
     // Comprobantes de pago de los clientes (foto de la transferencia).
     match /comprobantes/{id} {
-      allow read, write: if admin();
-      allow create: if team() && request.resource.data.por == request.auth.uid;
+      // Administrador: lee, confirma, rechaza y borra; si crea uno, el archivo también se valida. Nadie cambia el archivo después.
+      allow read, delete: if admin();
+      allow update: if admin() && request.resource.data.get('data', '') == resource.data.get('data', '');
+      allow create: if admin() && archivoOk(request.resource.data.data) && mimeOk(request.resource.data.get('mime', ''));
+      // Colaborador: comprobante de un pago que él registró en un préstamo suyo. Solo foto o PDF de menos de 1 MB.
+      allow create: if team() && request.resource.data.por == request.auth.uid
+        && request.resource.data.keys().hasOnly(['pid', 'reg', 'fecha', 'monto', 'data', 'mime', 'por'])
+        && get(/databases/$(database)/documents/prestamos/$(request.resource.data.pid)).data.por == request.auth.uid
+        && archivoOk(request.resource.data.data) && mimeOk(request.resource.data.get('mime', ''))
+        && request.resource.data.monto is number && request.resource.data.monto > 0 && request.resource.data.monto < 100000000;
       // El cliente puede mandar el comprobante de su propio pago desde su app; queda "por revisar".
       allow create: if signed() && request.resource.data.por == request.auth.uid
         && request.resource.data.estado == 'por revisar'
-        && get(/databases/$(database)/documents/prestamos/$(request.resource.data.pid)).data.clienteUid == request.auth.uid;
+        && request.resource.data.keys().hasOnly(['pid', 'por', 'estado', 'monto', 'fecha', 'nota', 'data', 'mime', 'creado', 'tipo'])
+        && get(/databases/$(database)/documents/prestamos/$(request.resource.data.pid)).data.clienteUid == request.auth.uid
+        && archivoOk(request.resource.data.data) && mimeOk(request.resource.data.get('mime', ''))
+        && request.resource.data.monto is number && request.resource.data.monto > 0 && request.resource.data.monto < 100000000
+        && request.resource.data.get('nota', '').size() <= 200
+        && request.resource.data.get('tipo', 'pago') in ['pago', 'capital'];
       allow read: if signed() && resource.data.por == request.auth.uid;
     }
     // Papelera: copia de lo que se borra (préstamos, pagos, cotizaciones) para poder recuperarlo.
@@ -153,7 +177,8 @@ service cloud.firestore {
     // Comprobantes de lo que se le paga a cada inversionista.
     match /recibos/{id} {
       allow read: if admin() || (signed() && resource.data.uid == request.auth.uid);
-      allow write: if admin();
+      allow delete: if admin();
+      allow create, update: if admin() && archivoOk(request.resource.data.data) && mimeOk(request.resource.data.get('mime', ''));
     }
     // Empresas con convenio: el administrador las maneja; la administradora de cada una solo lee la suya.
     match /empresas/{id} {

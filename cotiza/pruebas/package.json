@@ -1,0 +1,19 @@
+{
+  "name": "cotiza-pruebas",
+  "private": true,
+  "type": "module",
+  "description": "Pruebas automáticas del CRM. Solo datos ficticios; nunca usan producción.",
+  "scripts": {
+    "test": "npm run test:reglas && npm run test:navegador && npm run test:app",
+    "test:reglas": "firebase emulators:exec --only firestore --project demo-cotiza \"node --test archivos.reglas.test.mjs\"",
+    "test:navegador": "node --test archivos.navegador.test.mjs",
+    "test:app": "firebase emulators:exec --only firestore,auth --project demo-cotiza \"node --test --test-concurrency=1 app.e2e.test.mjs\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "esbuild": "^0.28.2",
+    "firebase": "^12.19.0",
+    "firebase-tools": "^15.38.1",
+    "playwright": "^1.65.2"
+  }
+}
