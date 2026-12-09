@@ -17,12 +17,15 @@ service cloud.firestore {
     function miEmpresa() { return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.get('empresa', ''); }
     // Archivo guardado como texto (data URL): solo foto JPEG/PNG/WebP o PDF, en base64 y de menos de 1 MB.
     // Evita que alguien guarde HTML o código que se abra en la sesión del administrador.
+    // Además del tipo declarado se revisa la firma real (primeros bytes) del archivo:
+    // JPEG = /9j/, PNG = iVBORw0KGgo, WebP = RIFF....WEBP, PDF = %PDF- (JVBERi0 en base64).
     function archivoOk(d) {
       return d is string && d.size() < 1000000
-        && d.matches('^data:(image/(jpeg|png|webp)|application/pdf);base64,[A-Za-z0-9+/]+=*$');
+        && d.matches('^data:(image/jpeg;base64,/9j/|image/png;base64,iVBORw0KGgo|image/webp;base64,UklGR[A-Za-z0-9+/]{6}XRUJQ|application/pdf;base64,JVBERi0)[A-Za-z0-9+/]*=*$');
     }
     function fotoOk(d) { return archivoOk(d) && d.matches('^data:image/jpeg;base64,.*'); }
-    function mimeOk(m) { return m in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']; }
+    // El campo "mime" debe coincidir con el tipo real del archivo.
+    function mimeOk(m) { return m in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] && request.resource.data.data.matches('^data:' + m + ';base64,.*'); }
     // El usuario solo cambia el estado de UN documento suyo, y solo a "pendiente" (no se aprueba a sí mismo).
     function docsPropiosOk() {
       let a = request.resource.data.get('docs', {});

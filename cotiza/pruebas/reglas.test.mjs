@@ -13,7 +13,11 @@ const ctx = (uid, tok = {}) => env.authenticatedContext(uid, { email: uid + "@ej
 const anon = () => env.unauthenticatedContext().firestore();
 const seed = (fn) => env.withSecurityRulesDisabled((c) => fn(c.firestore()));
 
-const JPG = "data:image/jpeg;base64," + "A".repeat(4000) + "==";
+const JPG = "data:image/jpeg;base64,/9j/" + "A".repeat(3996) + "==";
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==";
+const WEBP = "data:image/webp;base64,UklGRiQAAABXRUJQVlA4IBgAAAA=";
+const PDF_FALSO = "data:application/pdf;base64,PGh0bWw+PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0PjwvaHRtbD4="; // HTML que dice ser PDF
+const JPG_FALSO = "data:image/jpeg;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+"; // SVG que dice ser JPEG
 const PDF = "data:application/pdf;base64,JVBERi0xLjQK";
 const HTML = "data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==";
 const SVG = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
@@ -87,7 +91,7 @@ test("V10: comprobante de abono a capital", () => assertSucceeds(addDoc(collecti
 for (const [n, d] of [["HTML", HTML], ["SVG", SVG], ["texto que rompe la etiqueta", ROMPE]]) {
   test(`V15: comprobante con ${n} se rechaza`, () => assertFails(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: d }))));
 }
-test("V10: comprobante de más de 1 MB se rechaza", () => assertFails(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: "data:image/jpeg;base64," + "A".repeat(1000001) }))));
+test("V10: comprobante de más de 1 MB se rechaza", () => assertFails(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: "data:image/jpeg;base64,/9j/" + "A".repeat(1000001) }))));
 test("V10: comprobante con campos extra se rechaza", () => assertFails(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ confirmado: true }))));
 test("V10: comprobante con monto de texto se rechaza", () => assertFails(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ monto: "1500" }))));
 test("V10: comprobante de un préstamo ajeno se rechaza", () => assertFails(addDoc(collection(ctx("otro"), "comprobantes"), comp({ por: "otro" }))));
@@ -97,7 +101,7 @@ test("V10: colaborador sube comprobante de su préstamo", () =>
 test("V15: colaborador NO sube HTML", () =>
   assertFails(addDoc(collection(ctx("col1"), "comprobantes"), { pid: "pCol", reg: "r1", fecha: "2026-12-01", monto: 500, data: HTML, mime: "application/pdf", por: "col1" })));
 test("V10: comprobante grande pero válido (~900 KB) pasa", () =>
-  assertSucceeds(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: "data:image/jpeg;base64," + "Q".repeat(899000) }))));
+  assertSucceeds(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: "data:image/jpeg;base64,/9j/" + "Q".repeat(898996) }))));
 
 const exp = (extra = {}) => ({ data: JPG, mime: "image/jpeg", nombre: "ine.jpg", fecha: "2026-12-01", fechaDoc: "", estado: "pendiente", nota: "", por: "cli1", ...extra });
 test("V15: cliente sube su INE (foto)", () => assertSucceeds(setDoc(doc(ctx("cli1"), "expedientes", "cli1", "archivos", "ine_f"), exp())));
@@ -125,3 +129,13 @@ test("V5: el cliente acepta una cotización enviada (flujo actual sigue funciona
   assertSucceeds(updateDoc(doc(ctx("cli1"), "cotizaciones", "cotEnviada"), { estado: "aceptado", aceptadoPor: "cli1", aceptadoEmail: "cli1@ejemplo.test", aceptadoNombre: "Cliente Ficticio Uno", aceptadoEn: "2026-12-09" })));
 test("V5: un usuario sin correo verificado NO acepta", () =>
   assertFails(updateDoc(doc(ctx("cli1", { email_verified: false }), "cotizaciones", "cotEnviada"), { estado: "aceptado", aceptadoPor: "cli1" })));
+
+// ---------- Contenido real vs tipo declarado ----------
+test("Archivo: PNG real pasa", () => assertSucceeds(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: PNG, mime: "image/png" }))));
+test("Archivo: WebP real pasa", () => assertSucceeds(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: WEBP, mime: "image/webp" }))));
+test("Archivo: HTML que dice ser PDF se rechaza", () => assertFails(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: PDF_FALSO, mime: "application/pdf" }))));
+test("Archivo: SVG que dice ser JPEG se rechaza", () => assertFails(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: JPG_FALSO }))));
+test("Archivo: PDF real con mime de foto se rechaza", () => assertFails(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: PDF, mime: "image/jpeg" }))));
+test("Archivo: foto real con mime de PDF se rechaza", () => assertFails(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: JPG, mime: "application/pdf" }))));
+test("Archivo: PNG en formulario público (solo JPEG) se rechaza", () => assertFails(setDoc(doc(anon(), "ventas", "ven1", "fotos", "03"), { slot: "frente", i: 3, data: PNG })));
+test("Archivo: HTML que dice ser PDF en expediente se rechaza", () => assertFails(setDoc(doc(ctx("cli1"), "expedientes", "cli1", "archivos", "domicilio"), exp({ data: PDF_FALSO, mime: "application/pdf" }))));

@@ -3224,7 +3224,9 @@ const docCount = (u) => { const d = u.docs || {}; const n = Object.keys(DOCS_BAS
 const BLOBS = {};
 // Solo se aceptan fotos (JPEG/PNG/WebP) y PDF en base64. Cualquier otra cosa (HTML, SVG, scripts) se ignora:
 // un archivo malicioso subido desde un formulario público no debe poder abrirse en la sesión del administrador.
-const DATA_OK = /^data:(image\/(jpeg|png|webp)|application\/pdf);base64,[A-Za-z0-9+/]+=*$/;
+// Además del tipo declarado, se revisa la "firma" real del archivo (primeros bytes): JPEG FFD8FF, PNG 89504E47, WebP RIFF....WEBP, PDF %PDF-.
+const DATA_OK = /^data:(image\/jpeg;base64,\/9j\/|image\/png;base64,iVBORw0KGgo|image\/webp;base64,UklGR[A-Za-z0-9+/]{6}XRUJQ|application\/pdf;base64,JVBERi0)[A-Za-z0-9+/]*=*$/;
+const esPdf = (d) => safeData(d).startsWith("data:application/pdf;");
 const safeData = (d) => (typeof d === "string" && DATA_OK.test(d) ? d : "");
 function blobUrl(dataUrl) {
   dataUrl = safeData(dataUrl); if (!dataUrl) return "about:blank";
@@ -3237,7 +3239,7 @@ function fileToData(file) {
   return new Promise((ok, bad) => {
     if (file.type === "application/pdf") {
       if (file.size > 650000) return bad(new Error("El PDF pesa más de 650 KB. Mejor tómale una foto o captura de pantalla."));
-      const fr = new FileReader(); fr.onload = () => ok({ data: fr.result, mime: "application/pdf" }); fr.onerror = () => bad(new Error("No se pudo leer el archivo.")); fr.readAsDataURL(file); return;
+      const fr = new FileReader(); fr.onload = () => (safeData(fr.result) ? ok({ data: fr.result, mime: "application/pdf" }) : bad(new Error("Ese archivo no parece un PDF válido. Mejor tómale una foto o captura de pantalla."))); fr.onerror = () => bad(new Error("No se pudo leer el archivo.")); fr.readAsDataURL(file); return;
     }
     if (!file.type.startsWith("image/")) return bad(new Error("Sube una foto o un PDF."));
     const img = new Image(), url = URL.createObjectURL(file);
@@ -3329,11 +3331,13 @@ function docsCard(box, uid, admin, opts = {}) {
 }
 const alert0doc = () => { const t = document.createElement("div"); t.className = "card notice"; t.textContent = "Este archivo no es una foto ni un PDF válido y no se abrió por seguridad."; document.body.appendChild(t); setTimeout(() => t.remove(), 4000); };
 // Visor a pantalla completa (se puede hacer zoom con los dedos).
+// El tipo se decide por el contenido real del archivo, no por el campo "mime" guardado.
+// Los PDF ya no se incrustan dentro de la app: se abren aparte en el visor de PDF del sistema (Safari/Chrome).
 function verDoc(f, titulo) {
   if (!f || !safeData(f.data)) { if (f && f.data) alert0doc(); return; }
-  const ov = document.createElement("div"); ov.className = "viewer";
-  ov.innerHTML = `<div class="vbar"><b>${esc(titulo || "Documento")}</b><span>${f.mime === "application/pdf" ? `<a class="btn sm" href="${blobUrl(f.data)}" target="_blank" rel="noopener">Abrir PDF</a> ` : ""}<button class="btn sm primary" type="button">Cerrar</button></span></div>
-    <div class="vbody">${f.mime === "application/pdf" ? `<iframe src="${blobUrl(f.data)}" title="${esc(titulo || "")}"></iframe>` : `<img src="${esc(safeData(f.data))}" alt="${esc(titulo || "")}">`}</div>`;
+  const pdf = esPdf(f.data), ov = document.createElement("div"); ov.className = "viewer";
+  ov.innerHTML = `<div class="vbar"><b>${esc(titulo || "Documento")}</b><span>${pdf ? `<a class="btn sm" href="${blobUrl(f.data)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a> ` : ""}<button class="btn sm primary" type="button">Cerrar</button></span></div>
+    <div class="vbody">${pdf ? `<p class="muted" style="padding:16px">Es un PDF. Tócalo en "Abrir PDF" para verlo.</p>` : `<img src="${esc(safeData(f.data))}" alt="${esc(titulo || "")}">`}</div>`;
   ov.querySelector("button").onclick = () => ov.remove();
   document.body.appendChild(ov);
 }
