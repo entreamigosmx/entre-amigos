@@ -3022,10 +3022,63 @@ async function borrarCuenta(email, uid, btn) {
 }
 
 /* ---------- Tasas (admin) ---------- */
+/* ---------- Exportar para contador: Excel con lo que el dueño elija ---------- */
+let EXP = { sec: null, anonClientes: false, anonInv: false, desde: "", hasta: "" }, EXP_MOD = null;
+const cargaExp = () => (EXP_MOD = EXP_MOD || Promise.all([import("./contador.js?v=1"), import("./xlsx.js?v=1")]).then(([c, x]) => (EXP_MOD.ok = { ...c, ...x })).catch((e) => { EXP_MOD = null; throw e; }));
+function datosContador() {
+  const deb = {}; try { Object.values(estadoPersonas()).forEach((e) => { deb[e.k] = Math.round(e.pend.reduce((s2, o) => s2 + o.falta, 0) * 100) / 100; }); } catch (er) {}
+  const cn = {}; try { gruposClientes(PRES).forEach((g) => (cn[g.k] = g.nombre)); } catch (er) {}
+  let MG = {}; try { MG = margenes(); } catch (er) {}
+  const INV_OK = INVS.filter((m) => !INV_OFF.includes(m.estado || ""));
+  const invK = new Set(INV_OK.map((m) => persKey(m)));
+  USERS.filter((u) => u.inversionista).forEach((u) => invK.add(persKey({ uid: u.uid })));
+  Object.values(REP).forEach((r) => (r.participantes || []).forEach((x) => { if (x.papel === "fondeo") invK.add(persKey(x)); }));
+  return { hoy: today(), PRES, cliKey, cliNombre: cn, persKey, persNom: persName, INVS: INV_OK, ENT, REP, mensualDe: (m) => mensualDe(m, MG), debePorPersona: deb, esInv: (k) => invK.has(k), EMPS, SOLS, COTS, motivoDe };
+}
+function contadorCard() {
+  const M = EXP_MOD && EXP_MOD.ok; if (!M) return `<div class="card" id="exp-card"><h2>Exportar para contador</h2><p class="muted">Cargando…</p></div>`;
+  const n = M.conteos(datosContador());
+  if (!EXP.sec) EXP.sec = Object.fromEntries(M.SECCIONES.map(([k]) => [k, true]));
+  return `<div class="card" id="exp-card"><h2>Exportar para contador</h2>
+    <p class="muted">Marca lo que quieres que vea. Se baja un Excel que puedes revisar antes de mandarlo.</p>
+    <div class="chks">${M.SECCIONES.map(([k, t, d]) => `<label class="chk"><input type="checkbox" data-exs="${k}"${EXP.sec[k] ? " checked" : ""}> <span><b>${t}</b> (${n[k]}) · ${d}</span></label>`).join("")}</div>
+    <p class="lbl">Nombres</p>
+    <div class="chks"><label class="chk"><input type="checkbox" id="exp-ac"${EXP.anonClientes ? " checked" : ""}> <span>Ocultar nombres de clientes (salen como Cliente 1, Cliente 2…)</span></label>
+    <label class="chk"><input type="checkbox" id="exp-ai"${EXP.anonInv ? " checked" : ""}> <span>Ocultar nombres de inversionistas (salen como Inversionista 1…)</span></label></div>
+    <p class="lbl">Periodo de pagos (si lo dejas vacío, va todo)</p>
+    <div class="row"><label for="exp-de">Desde<input type="date" id="exp-de" value="${esc(EXP.desde)}"></label><label for="exp-ha">Hasta<input type="date" id="exp-ha" value="${esc(EXP.hasta)}"></label></div>
+    <div class="actions"><button class="btn primary" type="button" id="exp-go">Bajar Excel</button>${navigator.canShare ? `<button class="btn" type="button" id="exp-sh">Mandar por WhatsApp o correo</button>` : ""}</div>
+    <p class="toast" id="exp-out"></p></div>`;
+}
+function bindContador() {
+  const c = $("exp-card"); if (!c) return;
+  const leer = () => { c.querySelectorAll("[data-exs]").forEach((i) => (EXP.sec[i.dataset.exs] = i.checked)); EXP.anonClientes = $("exp-ac").checked; EXP.anonInv = $("exp-ai").checked; EXP.desde = $("exp-de").value; EXP.hasta = $("exp-ha").value; };
+  c.querySelectorAll("input").forEach((i) => (i.onchange = leer));
+  const archivo = () => {
+    leer();
+    if (!Object.values(EXP.sec).some(Boolean)) { $("exp-out").textContent = "Marca al menos una opción."; return null; }
+    if (EXP.desde && EXP.hasta && EXP.desde > EXP.hasta) { $("exp-out").textContent = "La fecha Desde va antes que Hasta."; return null; }
+    const M = EXP_MOD.ok, { hojas } = M.armarLibro(datosContador(), { secciones: EXP.sec, anonClientes: EXP.anonClientes, anonInv: EXP.anonInv, desde: EXP.desde, hasta: EXP.hasta });
+    const nom = "Prestamos " + today() + (EXP.desde || EXP.hasta ? " (" + (EXP.desde || "inicio") + " a " + (EXP.hasta || "hoy") + ")" : "") + ".xlsx";
+    return new File([M.libroXLSX(hojas)], nom, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  };
+  $("exp-go").onclick = () => {
+    let f; try { f = archivo(); } catch (er) { $("exp-out").textContent = "No se pudo armar el Excel."; console.error(er); return; } if (!f) return;
+    const u = URL.createObjectURL(f), a = document.createElement("a"); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    $("exp-out").textContent = "Listo: " + f.name;
+  };
+  const sh = $("exp-sh"); if (sh) sh.onclick = async () => {
+    let f; try { f = archivo(); } catch (er) { $("exp-out").textContent = "No se pudo armar el Excel."; console.error(er); return; } if (!f) return;
+    if (!navigator.canShare({ files: [f] })) { $("exp-out").textContent = "Tu teléfono no deja mandarlo así. Usa Bajar Excel."; return; }
+    try { await navigator.share({ files: [f], title: f.name }); $("exp-out").textContent = "Listo."; } catch (er) { if (er.name !== "AbortError") $("exp-out").textContent = "No se pudo mandar. Usa Bajar Excel."; }
+  };
+}
+
 function vTasas() {
   const t = CFG.tasas || {};
-  setTimeout(() => { const b = $("rules-now"); if (b) b.onclick = () => publicarReglas(b, $("rules-now-out")); });
-  $("panel").innerHTML = `<div class="card"><h2>Reglas de seguridad</h2><p class="muted">Publica las reglas de tu base de datos sin copiar y pegar. Úsalo cuando Claude te avise de un cambio.</p><button class="btn" type="button" id="rules-now">Publicar reglas ahora</button><p id="rules-now-out" hidden></p></div>
+  if (!(EXP_MOD && EXP_MOD.ok)) cargaExp().then(() => { if (TAB === "tasas") vTasas(); }).catch(() => { const c = $("exp-card"); if (c) c.innerHTML = `<h2>Exportar para contador</h2><p class="err">No se pudo cargar. Revisa tu internet y vuelve a abrir Ajustes.</p>`; });
+  setTimeout(() => { const b = $("rules-now"); if (b) b.onclick = () => publicarReglas(b, $("rules-now-out")); bindContador(); });
+  $("panel").innerHTML = contadorCard() + `<div class="card"><h2>Reglas de seguridad</h2><p class="muted">Publica las reglas de tu base de datos sin copiar y pegar. Úsalo cuando Claude te avise de un cambio.</p><button class="btn" type="button" id="rules-now">Publicar reglas ahora</button><p id="rules-now-out" hidden></p></div>
   <div class="card"><h2>Valores sugeridos</h2><p class="muted">Tu equipo los verá ya puestos al cotizar. Pueden ajustarlos en cada cotización.</p>
     <form id="ft" novalidate>
       <div class="row">${Object.entries(GARANTIAS).map(([k, v]) => `<label for="t-${k}">Interés mensual: ${v.toLowerCase()} (%)<input id="t-${k}" inputmode="decimal" value="${t[k] ?? ""}"></label>`).join("")}
