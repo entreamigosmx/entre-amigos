@@ -26,9 +26,10 @@ const db = getFirestore(app);
 // Administradores: también están en las reglas de Firestore (las reglas son las que mandan).
 const ADMINS = ["jesusreynosoalfaro@gmail.com"];
 const WA = "523333063319";
-// Aviso al celular del administrador (app gratuita ntfy, tema privado). Sin datos personales.
+// Aviso al celular del administrador (app gratuita ntfy). El canal NO es privado (cualquiera que conozca el tema lo lee):
+// nunca mandar nombres, montos, teléfonos ni identificadores de préstamos. Solo "hay algo nuevo, revisa la app".
 const AVISO = "https://ntfy.sh/entreamigos-avisos-7q4k9x2m";
-const avisar = (titulo, msg, click) => fetch(AVISO, { method: "POST", body: msg, headers: { Title: titulo, Click: click || "https://ventaentreamigos.com/cotiza/", Tags: "bell" } }).catch(() => {});
+const avisar = (titulo, msg) => fetch(AVISO, { method: "POST", body: msg, headers: { Title: titulo, Click: "https://ventaentreamigos.com/cotiza/", Tags: "bell" } }).catch(() => {});
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -147,7 +148,7 @@ async function ensureUser(u, nombre) {
   if (s.exists()) return s.data();
   const d = { nombre: nombre || PEND_NAME || u.displayName || (u.email || "").split("@")[0], email: (u.email || "").toLowerCase(), rol: ADMINS.includes((u.email || "").toLowerCase()) ? "admin" : "cliente", solicita: TIPO === "colaborador" ? "equipo" : TIPO === "empresa" ? "empresa" : "", telefono: PEND_TEL || PEND_TEL_Q || "", creado: new Date().toISOString() };
   await setDoc(ref, d);
-  if (d.rol !== "admin" && d.solicita === "empresa") avisar("Empresa interesada en convenio", (d.nombre || "Alguien") + " creó su cuenta desde Convenios para empresas. Revísalo en Personas.");
+  if (d.rol !== "admin" && d.solicita === "empresa") avisar("Empresa interesada en convenio", "Una empresa creó su cuenta desde Convenios. Revísalo en Personas.");
   else if (d.rol !== "admin") avisar(d.solicita === "equipo" ? "Nuevo colaborador por aprobar" : "Nuevo cliente registrado", d.solicita === "equipo" ? "Alguien pidió acceso como colaborador. Revísalo en Personas." : "Se creó una cuenta de cliente nueva en la app.");
   return d;
 }
@@ -819,7 +820,7 @@ function vPrestamos() {
       <label for="e-pago" data-f="pago"><span id="e-pago-l">Pago acordado</span><input id="e-pago" inputmode="decimal" placeholder="Opcional"></label>
       <label for="e-n" data-f="n"><span id="e-n-l">Meses que le faltan</span><input id="e-n" inputmode="numeric" placeholder="Ej. 3"></label></div>
       <div class="row"><label for="e-ini">Fecha de su próximo pago (si va atrasado, la del primer mes que no ha pagado completo)<input id="e-ini" type="date" value="${plusDays(30)}"></label>
-      <label for="e-mail">Correo (opcional)<input id="e-mail" type="email" inputmode="email" placeholder="cliente@correo.com"></label></div>
+      <label for="e-mail"${isAdmin() ? "" : " hidden"}>Correo (opcional)<input id="e-mail" type="email" inputmode="email" placeholder="cliente@correo.com"></label></div>
       <div class="row" data-f="gar"><label for="e-gar">Garantía<select id="e-gar"><option value="">Sin garantía</option>${garOpts().replace('<option value="sin">Sin garantía</option>', "")}</select></label>
       <label for="e-desc">Descripción<input id="e-desc" placeholder="Ej. Tahoe 2020, Rolex, 5 centenarios"></label></div>
       <p class="cov" id="e-prev"></p>
@@ -833,7 +834,7 @@ function vPrestamos() {
       ${DRAFT ? "" : pickCliente("p")}
       <div class="row"><label for="p-nom">Nombre completo del cliente<input id="p-nom" value="${esc(d.cliente || "")}" placeholder="Nombre y apellidos"></label>
       <label for="p-tel">WhatsApp<input id="p-tel" inputmode="tel" value="${esc(d.telefono || "")}" placeholder="33 1234 5678"></label></div>
-      <label for="p-mail">Correo del cliente (con este correo verá su avance al crear su cuenta)<input id="p-mail" type="email" inputmode="email" value="${esc(d.email || "")}" placeholder="cliente@correo.com"></label>
+      <label for="p-mail"${isAdmin() ? "" : " hidden"}>Correo del cliente (con este correo verá su avance al crear su cuenta)<input id="p-mail" type="email" inputmode="email" value="${esc(d.email || "")}" placeholder="cliente@correo.com"></label>
       <label for="p-uid"${isAdmin() ? "" : " hidden"}>O elige su cuenta si ya la creó<select id="p-uid"><option value="">Todavía sin cuenta</option>${clientes.map((u) => `<option value="${u.uid}"${u.uid === d.clienteUid ? " selected" : ""}>${esc(u.nombre)} · ${esc(u.email)}</option>`).join("")}</select></label>
       <div class="row"><label for="p-monto">Monto<input id="p-monto" inputmode="numeric" value="${d.monto ? Number(d.monto).toLocaleString("es-MX") : ""}"></label>
       <label for="p-tasa" id="p-tasa-l">${d.tipo === "semanal" ? "Pago por cada $1,000" : "Interés mensual (%)"}<input id="p-tasa" inputmode="decimal" value="${d.tasa ?? ""}"></label></div>
@@ -873,7 +874,7 @@ function vPrestamos() {
     e.preventDefault();
     const tipo = $("p-tipo").value, monto = num($("p-monto").value), tasa = num($("p-tasa").value), plazo = parseInt($("p-plazo").value, 10) || 0;
     if (!$("p-nom").value.trim() || !monto || (!tasa && !num($("p-fijo").value)) || (!plazo && tipo !== "interes")) { $("p-err").hidden = false; $("p-err").textContent = "Completa cliente, monto, plazo y la tasa (o el pago acordado)."; return; }
-    const p = { tipo, cliente: $("p-nom").value.trim(), telefono: tel10($("p-tel").value), ...($("fp").dataset.persona ? { persona: $("fp").dataset.persona } : {}), clienteUid: $("p-uid").value || $("fp").dataset.uid || "", clienteEmail: $("p-mail").value.trim().toLowerCase(), monto, tasa, plazo, inicio: $("p-ini").value,
+    const p = { tipo, cliente: $("p-nom").value.trim(), telefono: tel10($("p-tel").value), ...($("fp").dataset.persona ? { persona: $("fp").dataset.persona } : {}), clienteUid: isAdmin() ? $("p-uid").value || $("fp").dataset.uid || "" : "", clienteEmail: isAdmin() ? $("p-mail").value.trim().toLowerCase() : "", monto, tasa, plazo, inicio: $("p-ini").value,
       por: ME.uid, cotId: DRAFT_COT || "", garantia: tipo === "semanal" ? "" : $("p-gar").value, desc: tipo === "semanal" ? "" : $("p-desc").value.trim(), pagos: [], creado: new Date().toISOString() };
     const fijo = num($("p-fijo").value); if (fijo) p.pagoFijo = fijo;
     if (tipo === "semanal" && $("p-emp")?.value) { p.empresa = $("p-emp").value; p.empresaNombre = EMPS.find((e) => e.id === p.empresa)?.nombre || ""; }
@@ -979,7 +980,7 @@ function exForm() {
     e.preventDefault();
     const p = build(), nom = $("e-nom").value.trim();
     if (!nom || !p || !p.inicio) { $("e-err").hidden = false; $("e-err").textContent = "Completa el nombre, la fecha del próximo pago y los datos de cómo te paga."; return; }
-    Object.assign(p, { cliente: nom, telefono: tel10($("e-tel").value), ...(f.dataset.persona ? { persona: f.dataset.persona } : {}), clienteUid: f.dataset.uid || "", clienteEmail: $("e-mail").value.trim().toLowerCase(),
+    Object.assign(p, { cliente: nom, telefono: tel10($("e-tel").value), ...(f.dataset.persona ? { persona: f.dataset.persona } : {}), clienteUid: isAdmin() ? f.dataset.uid || "" : "", clienteEmail: isAdmin() ? $("e-mail").value.trim().toLowerCase() : "",
       por: $("e-own")?.value || ME.uid, cotId: "", garantia: EXMODO === "semanal" ? "" : $("e-gar").value, desc: EXMODO === "semanal" ? "" : $("e-desc").value.trim(),
       existente: true, creado: new Date().toISOString() });
     if (!p.plazo) delete p.plazo;
@@ -1271,14 +1272,14 @@ function vOfrecidos() {
         <div class="actions" style="margin-top:6px"><button class="btn sm${open ? "" : " primary"}" type="button" data-vopen="${v.id}">${open ? "Ocultar fotos" : "Ver fotos y factura"}</button>
           <label class="inline">Estado <select data-vest="${v.id}">${Object.entries(VEST).map(([k, t]) => `<option value="${k}"${k === v.estado ? " selected" : ""}>${t}</option>`).join("")}</select></label>
           <button class="btn sm danger" type="button" data-vdel="${v.id}">Borrar</button></div>
-        ${open ? (F ? `<div class="vgal">${F.map((f) => `<a href="${f.data}" target="_blank" rel="noopener" data-vimg><img src="${f.data}" alt="${esc(SLOTN[f.slot] || f.slot)}" loading="lazy"><span>${esc(SLOTN[f.slot] || "Extra")}</span></a>`).join("")}</div>` : `<p class="muted">Cargando fotos…</p>`) : ""}
+        ${open ? (F ? `<div class="vgal">${F.filter((f) => safeData(f.data)).map((f) => `<a href="#" data-vimg><img src="${esc(safeData(f.data))}" alt="${esc(SLOTN[f.slot] || f.slot)}" loading="lazy"><span>${esc(SLOTN[f.slot] || "Extra")}</span></a>`).join("")}</div>` : `<p class="muted">Cargando fotos…</p>`) : ""}
       </div>`;
     }).join("") : `<p class="muted">Todavía no hay autos ofrecidos.</p>`}</div></div>`;
   bindAutosSeg();
   $("v-ver") && ($("v-ver").onclick = () => { VVER = !VVER; vAutos(); });
   $("panel").querySelectorAll("[data-vopen]").forEach((b) => (b.onclick = () => { VOPEN = VOPEN === b.dataset.vopen ? "" : b.dataset.vopen; vAutos(); }));
   $("panel").querySelectorAll("select[data-vest]").forEach((s) => (s.onchange = () => updateDoc(doc(db, "ventas", s.dataset.vest), { estado: s.value })));
-  $("panel").querySelectorAll("[data-vimg]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); const w = window.open(); if (w) { w.document.write(`<title>Foto</title><body style="margin:0;background:#000"><img src="${a.querySelector("img").src}" style="width:100%">`); } }));
+  $("panel").querySelectorAll("[data-vimg]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); const w = window.open(); if (w) { w.document.write(`<title>Foto</title><body style="margin:0;background:#000"><img src="${esc(safeData(a.querySelector("img").src))}" style="width:100%">`); } }));
   $("panel").querySelectorAll("[data-vdel]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez para borrarlo con sus fotos"; return; }
     b.disabled = true; const id = b.dataset.vdel;
@@ -1289,7 +1290,7 @@ function vOfrecidos() {
 }
 
 /* ---------- Reglas de seguridad: se publican desde la app con un toque ---------- */
-const RULES_V = 5; // subir este número cada vez que cambie firestore.rules
+const RULES_V = 6; // subir este número cada vez que cambie firestore.rules
 let RULES_CUR = null;
 async function publicarReglas(btn, out) {
   const say = (t, ok) => { out.textContent = t; out.className = ok ? "ok" : "err"; out.hidden = false; };
@@ -1450,7 +1451,7 @@ function altasHandlers(rerender) {
     try {
       if (isAdmin() && id) { await updateDoc(doc(db, "altas", id), d); ALTA_ED = ""; rerender(); }
       else if (isAdmin()) { await confirmarAlta({ ...d, empresa: f.dataset.altae }); f.reset(); }
-      else { await addDoc(collection(db, "altas"), { ...d, empresa: USER.empresa, empresaNombre: MIEMP?.nombre || "", por: ME.uid, estado: "pendiente", fecha: new Date().toISOString() }); f.reset(); avisar("Préstamo por confirmar", `${USER.nombre || "La administradora"} cargó a ${d.nombre} (${mxn(d.monto)}, ${d.pagados ? "sigue el pago " + (d.pagados + 1) : "empieza en el pago 1"}).`); }
+      else { await addDoc(collection(db, "altas"), { ...d, empresa: USER.empresa, empresaNombre: MIEMP?.nombre || "", por: ME.uid, estado: "pendiente", fecha: new Date().toISOString() }); f.reset(); avisar("Préstamo por confirmar", "Una empresa cargó un préstamo para que lo confirmes. Revísalo en Empresas."); }
     } catch (er) { const err = f.querySelector(".err"); err.hidden = false; err.textContent = "No se pudo guardar. Revisa tu conexión."; }
   }));
 }
@@ -2586,7 +2587,7 @@ function fichaHTML(p) {
     ${schedule(p, a, false, true).replace("<details", '<details class="sec"')}
     <details class="sec"><summary>Datos del cliente</summary>
       <p class="muted">${tieneCuenta ? `Lo ve en su app la cuenta de <b>${esc(cuentaDe(p)?.nombre || cuentaDe(p)?.email || "")}</b>.` : "Todavía no crea su cuenta."}${p.telefono ? " WhatsApp: " + esc(p.telefono) + "." : ""}</p>
-      <label>Correo (con este correo verá su préstamo)<input data-mail="${p.id}" type="email" value="${esc(p.clienteEmail || "")}" placeholder="cliente@correo.com"></label>
+      ${adm ? `<label>Correo (con este correo verá su préstamo)<input data-mail="${p.id}" type="email" value="${esc(p.clienteEmail || "")}" placeholder="cliente@correo.com"></label>` : `<p class="muted">El correo y la cuenta del cliente los liga el administrador.</p>`}
       ${adm ? (() => { const G = gruposClientes(PRES).filter((g) => g.k !== cliKey(p)); return G.length ? `<label>¿Es la misma persona que otro cliente? (para verlos juntos)<select data-mismo="${p.id}"><option value="">No, es otra persona</option>${G.map((g) => `<option value="${esc(g.k)}"${p.persona === g.k ? " selected" : ""}>${esc(g.nombre)} · ${g.P.length} préstamo${g.P.length > 1 ? "s" : ""}</option>`).join("")}</select></label>${gruposClientes(PRES).find((g) => g.k === cliKey(p))?.P.length > 1 ? `<button class="link" type="button" data-separa="${p.id}">No es la misma persona: separar este préstamo</button>` : ""}` : ""; })() : ""}
       ${adm ? `<label>Cuenta del cliente<select data-link="${p.id}"><option value="">Sin cuenta</option>${clientes.map((u) => `<option value="${u.uid}"${u.uid === p.clienteUid ? " selected" : ""}>${esc(u.nombre)} · ${esc(u.email)}</option>`).join("")}</select></label>` : ""}
     </details>
@@ -2782,7 +2783,7 @@ function solicitudForm() {
     $("s-err").hidden = true;
     const gar = g === "aval" ? "Sin garantía (con aval)" : g === "sin" ? "No tengo garantía" : GARANTIAS[g] + ($("s-desc").value.trim() ? ": " + $("s-desc").value.trim() : "") + " (valor " + mxn(num($("s-val").value)) + ")";
     const msg = `Hola, quiero solicitar ${PRES.length ? "otro " : "un "}préstamo.\n\nNombre: ${USER.nombre || ""}\nCorreo: ${ME.email || ""}${USER.telefono ? "\nWhatsApp: " + USER.telefono : ""}\nMonto: ${mxn(m)}\nPlazo: ${n} ${$("s-uni").value}\nPagos: ${$("s-uni").value === "semanas" ? "semanales" : "mensuales"}\nGarantía: ${gar}${$("s-nota").value.trim() ? "\nComentarios: " + $("s-nota").value.trim() : ""}`;
-    avisar("Nueva solicitud de préstamo", `${mxn(m)} a ${n} ${$("s-uni").value} (cliente con cuenta). Ábrela en la app.`);
+    avisar("Nueva solicitud de préstamo", "Un cliente con cuenta pidió un préstamo. Ábrela en la app.");
     addDoc(collection(db, "solicitudes"), { nombre: (USER.nombre || "").slice(0, 80), telefono: USER.telefono || "", monto: m, plazo: n, unidad: $("s-uni").value, garantia: g, desc: $("s-desc").value.trim().slice(0, 200), valor: g === "aval" || g === "sin" ? 0 : num($("s-val").value), nota: $("s-nota").value.trim().slice(0, 300), fecha: new Date().toISOString(), origen: "cliente", uid: ME.uid, email: (ME.email || "").toLowerCase(), estado: "nueva" }).catch(() => {});
     window.open("https://wa.me/" + WA + "?text=" + encodeURIComponent(msg), "_blank", "noopener");
   };
@@ -2883,7 +2884,7 @@ function bindAvisos() {
       const t = f.querySelector("[name=t]"); if (t && t.value === "capital") d.tipo = "capital";
       await addDoc(collection(db, "comprobantes"), d);
       const pp = PRES.find((x) => x.id === d.pid);
-      avisar("Pago avisado", `${USER.nombre || "Un cliente"} avisa que pagó ${mxn2(m)}${pp ? " (préstamo de " + mxn(pp.monto) + ")" : ""}. Toca para revisarlo.`, "https://ventaentreamigos.com/cotiza/?p=" + d.pid);
+      avisar("Pago avisado", "Un cliente avisa que ya pagó. Revísalo en Avisos de la app.");
       AVFORM = ""; vMis();
     } catch (x) { btn.disabled = false; er.className = "err"; er.textContent = x.message || "No se pudo enviar. Intenta de nuevo."; }
   }));
@@ -2979,10 +2980,11 @@ function vPersonas() {
   }));
   $("bc-f").onsubmit = (e) => { e.preventDefault(); const m = $("bc-mail").value.trim().toLowerCase(); if (!/^\S+@\S+\.\S+$/.test(m)) { $("bc-t").textContent = "Escribe un correo válido."; return; } borrarCuenta(m, (USERS.find((x) => (x.email || "").toLowerCase() === m) || {}).uid, $("bc-b")); };
 }
-// Permiso temporal de Google (1 hora) para que el administrador borre accesos desde la app, sin entrar a Firebase.
-let GTOKEN = null, GTOKEN_T = 0, ADM_APP = null;
+// Permiso temporal de Google para que el administrador publique reglas o borre accesos desde la app.
+// Seguridad: el permiso se pide para cada acción y no se guarda en memoria (antes se reutilizaba ~50 min).
+// Pendiente (PR 6 del plan): mover estas acciones a un servidor con permisos mínimos.
+let ADM_APP = null;
 async function tokenAdmin() {
-  if (GTOKEN && Date.now() - GTOKEN_T < 50 * 60e3) return GTOKEN;
   ADM_APP = ADM_APP || initializeApp(CONF, "permiso");
   const a2 = getAuth(ADM_APP), p = new GoogleAuthProvider();
   p.addScope("https://www.googleapis.com/auth/cloud-platform");
@@ -2991,7 +2993,7 @@ async function tokenAdmin() {
   const tk = GoogleAuthProvider.credentialFromResult(r)?.accessToken, mail = (r.user.email || "").toLowerCase();
   signOut(a2).catch(() => {});
   if (!ADMINS.includes(mail)) throw Object.assign(new Error("cuenta"), { code: "otra-cuenta" });
-  GTOKEN = tk; GTOKEN_T = Date.now(); return tk;
+  return tk;
 }
 async function idt(path, body, tk) {
   const r = await fetch(`https://identitytoolkit.googleapis.com/v1/projects/${CONF.projectId}/${path}`, { method: "POST", headers: { Authorization: "Bearer " + tk, "Content-Type": "application/json", "X-Goog-User-Project": CONF.projectId }, body: JSON.stringify(body) });
@@ -3220,9 +3222,16 @@ let DOCS_OPEN = "", docsUnsub = null;
 const docCount = (u) => { const d = u.docs || {}; const n = Object.keys(DOCS_BASE).filter((k) => d[k]).length; return `(${n}/${Object.keys(DOCS_BASE).length})`; };
 
 const BLOBS = {};
+// Solo se aceptan fotos (JPEG/PNG/WebP) y PDF en base64. Cualquier otra cosa (HTML, SVG, scripts) se ignora:
+// un archivo malicioso subido desde un formulario público no debe poder abrirse en la sesión del administrador.
+// Además del tipo declarado, se revisa la "firma" real del archivo (primeros bytes): JPEG FFD8FF, PNG 89504E47, WebP RIFF....WEBP, PDF %PDF-.
+const DATA_OK = /^data:(image\/jpeg;base64,\/9j\/|image\/png;base64,iVBORw0KGgo|image\/webp;base64,UklGR[A-Za-z0-9+/]{6}XRUJQ|application\/pdf;base64,JVBERi0)[A-Za-z0-9+/]*=*$/;
+const esPdf = (d) => safeData(d).startsWith("data:application/pdf;");
+const safeData = (d) => (typeof d === "string" && DATA_OK.test(d) ? d : "");
 function blobUrl(dataUrl) {
+  dataUrl = safeData(dataUrl); if (!dataUrl) return "about:blank";
   if (BLOBS[dataUrl.length + dataUrl.slice(-40)]) return BLOBS[dataUrl.length + dataUrl.slice(-40)];
-  const [h, b64] = dataUrl.split(","), mime = (h.match(/data:([^;]+)/) || [])[1] || "application/octet-stream";
+  const [h, b64] = dataUrl.split(","), mime = (h.match(/^data:(image\/(?:jpeg|png|webp)|application\/pdf);/) || [])[1] || "application/octet-stream";
   const bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
   return (BLOBS[dataUrl.length + dataUrl.slice(-40)] = URL.createObjectURL(new Blob([arr], { type: mime })));
 }
@@ -3230,7 +3239,7 @@ function fileToData(file) {
   return new Promise((ok, bad) => {
     if (file.type === "application/pdf") {
       if (file.size > 650000) return bad(new Error("El PDF pesa más de 650 KB. Mejor tómale una foto o captura de pantalla."));
-      const fr = new FileReader(); fr.onload = () => ok({ data: fr.result, mime: "application/pdf" }); fr.onerror = () => bad(new Error("No se pudo leer el archivo.")); fr.readAsDataURL(file); return;
+      const fr = new FileReader(); fr.onload = () => (safeData(fr.result) ? ok({ data: fr.result, mime: "application/pdf" }) : bad(new Error("Ese archivo no parece un PDF válido. Mejor tómale una foto o captura de pantalla."))); fr.onerror = () => bad(new Error("No se pudo leer el archivo.")); fr.readAsDataURL(file); return;
     }
     if (!file.type.startsWith("image/")) return bad(new Error("Sube una foto o un PDF."));
     const img = new Image(), url = URL.createObjectURL(file);
@@ -3320,12 +3329,15 @@ function docsCard(box, uid, admin, opts = {}) {
   docsUnsub = onSnapshot(collection(db, "expedientes", uid, "archivos"), (snap) => { FILES = {}; snap.docs.forEach((d) => (FILES[d.id] = d.data())); render(); }, () => { box.innerHTML = ""; });
   render();
 }
+const alert0doc = () => { const t = document.createElement("div"); t.className = "card notice"; t.textContent = "Este archivo no es una foto ni un PDF válido y no se abrió por seguridad."; document.body.appendChild(t); setTimeout(() => t.remove(), 4000); };
 // Visor a pantalla completa (se puede hacer zoom con los dedos).
+// El tipo se decide por el contenido real del archivo, no por el campo "mime" guardado.
+// Los PDF ya no se incrustan dentro de la app: se abren aparte en el visor de PDF del sistema (Safari/Chrome).
 function verDoc(f, titulo) {
-  if (!f || !f.data) return;
-  const ov = document.createElement("div"); ov.className = "viewer";
-  ov.innerHTML = `<div class="vbar"><b>${esc(titulo || "Documento")}</b><span>${f.mime === "application/pdf" ? `<a class="btn sm" href="${blobUrl(f.data)}" target="_blank" rel="noopener">Abrir PDF</a> ` : ""}<button class="btn sm primary" type="button">Cerrar</button></span></div>
-    <div class="vbody">${f.mime === "application/pdf" ? `<iframe src="${blobUrl(f.data)}" title="${esc(titulo || "")}"></iframe>` : `<img src="${f.data}" alt="${esc(titulo || "")}">`}</div>`;
+  if (!f || !safeData(f.data)) { if (f && f.data) alert0doc(); return; }
+  const pdf = esPdf(f.data), ov = document.createElement("div"); ov.className = "viewer";
+  ov.innerHTML = `<div class="vbar"><b>${esc(titulo || "Documento")}</b><span>${pdf ? `<a class="btn sm" href="${blobUrl(f.data)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a> ` : ""}<button class="btn sm primary" type="button">Cerrar</button></span></div>
+    <div class="vbody">${pdf ? `<p class="muted" style="padding:16px">Es un PDF. Tócalo en "Abrir PDF" para verlo.</p>` : `<img src="${esc(safeData(f.data))}" alt="${esc(titulo || "")}">`}</div>`;
   ov.querySelector("button").onclick = () => ov.remove();
   document.body.appendChild(ov);
 }
