@@ -61,6 +61,8 @@ async function sembrar({ conCuentaCliente = true } = {}) {
     await setDoc(doc(db, "expedientes", ids.cli, "archivos", "domicilio"), { ...base, data: HTML, mime: "image/jpeg", estado: "aprobado", fechaDoc: "2026-10-15" });
   });
 }
+// FOTOS=/carpeta guarda capturas de pantalla de cada paso (para revisarlas a ojo).
+const foto = async (p, nombre) => { if (process.env.FOTOS) await p.screenshot({ path: join(process.env.FOTOS, nombre + ".png") }); };
 const leer = async (ruta) => { let d; await env.withSecurityRulesDisabled(async (c) => { const s = await getDoc(doc(c.firestore(), ruta)); d = s.exists() ? s.data() : null; }); return d; };
 const esperarDoc = async (ruta, ok, ms = 15000) => { const t = Date.now(); let d; while (Date.now() - t < ms) { d = await leer(ruta); if (d && ok(d)) return d; await new Promise((r) => setTimeout(r, 200)); } return d; };
 const lista = async (ruta) => { let d; await env.withSecurityRulesDisabled(async (c) => { d = (await getDocs(collection(c.firestore(), ruta))).docs.map((x) => x.data()); }); return d; };
@@ -108,6 +110,7 @@ if (GRUPOS.includes("archivos")) {
       await item("INE (frente)").getByRole("button", { name: "Ver en grande" }).click();
       const img = p.locator(".viewer .vbody img");
       assert.ok(await img.evaluate((i) => i.decode().then(() => i.naturalWidth)) > 0, "la foto no se dibujó");
+      await foto(p, `${perfil.split(" ")[0]}-cliente-1-foto`);
       await p.locator(".viewer").getByRole("button", { name: "Cerrar" }).click();
       // PDF válido: no se incrusta; se abre aparte como PDF
       await item("Constancia").getByRole("button", { name: "Ver en grande" }).click();
@@ -115,13 +118,15 @@ if (GRUPOS.includes("archivos")) {
       const pdf = await a.evaluate(async (el) => { const b = await (await fetch(el.href)).blob(); return { tipo: b.type, ini: new TextDecoder().decode((await b.arrayBuffer()).slice(0, 5)), rel: el.rel }; });
       assert.deepEqual(pdf, { tipo: "application/pdf", ini: "%PDF-", rel: "noopener noreferrer" });
       assert.equal(await p.locator("iframe, embed, object").count(), 0);
+      await foto(p, `${perfil.split(" ")[0]}-cliente-2-pdf`);
       await p.locator(".viewer").getByRole("button", { name: "Cerrar" }).click();
       // Archivo viejo no válido
       const dom = item("Comprobante de domicilio");
       assert.match(await dom.innerText(), /BLOQUEADO/i);
       assert.match(await dom.innerText(), /no se pudo abrir/i);
-      await dom.getByRole("button", { name: "Ver en grande" }).click();
+      await dom.scrollIntoViewIfNeeded(); await dom.getByRole("button", { name: "Ver en grande" }).click();
       await p.locator("[data-bloqueado]").first().waitFor();
+      await foto(p, `${perfil.split(" ")[0]}-cliente-3-bloqueado`);
       assert.equal(await p.locator(".viewer").count(), 0);
       assert.equal(await p.evaluate(() => window.__xss), undefined);
       // El cliente lo reemplaza con una foto válida (se guarda como JPEG y queda "En revisión")
@@ -129,6 +134,7 @@ if (GRUPOS.includes("archivos")) {
       await dom.locator("input[data-up]").setInputFiles(join(TMP, "foto.png"));
       await box.locator(".item").filter({ hasText: "Comprobante de domicilio" }).getByText("En revisión").waitFor({ timeout: 15000 });
       const guardado = await esperarDoc(`expedientes/${ids.cli}/archivos/domicilio`, (d) => d.estado === "pendiente");
+      await foto(p, `${perfil.split(" ")[0]}-cliente-4-reemplazado`);
       assert.equal(guardado.estado, "pendiente"); assert.equal(guardado.mime, "image/jpeg"); assert.match(guardado.data, /^data:image\/jpeg;base64,\/9j\//);
       // Y la otra página de la app sigue funcionando: la INE de reverso también se sube.
       await item("INE (reverso)").locator("input[data-up]").setInputFiles(join(TMP, "foto.png"));
@@ -158,6 +164,7 @@ if (GRUPOS.includes("archivos")) {
       assert.match(await dom.innerText(), /BLOQUEADO/i);
       assert.match(await dom.innerText(), /no es una foto ni un PDF válido/);
       assert.equal(await dom.getByRole("button", { name: "Aprobar", exact: true }).count(), 0);
+      await dom.scrollIntoViewIfNeeded(); await foto(p, `${perfil.split(" ")[0]}-admin-1-bloqueado`);
       await dom.getByRole("button", { name: "Ver en grande" }).click();
       await p.locator("[data-bloqueado]").first().waitFor();
       assert.equal(await p.locator(".viewer").count(), 0);
