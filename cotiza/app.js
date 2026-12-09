@@ -1289,7 +1289,7 @@ function vOfrecidos() {
 }
 
 /* ---------- Reglas de seguridad: se publican desde la app con un toque ---------- */
-const RULES_V = 4; // subir este número cada vez que cambie firestore.rules
+const RULES_V = 5; // subir este número cada vez que cambie firestore.rules
 let RULES_CUR = null;
 async function publicarReglas(btn, out) {
   const say = (t, ok) => { out.textContent = t; out.className = ok ? "ok" : "err"; out.hidden = false; };
