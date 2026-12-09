@@ -145,7 +145,7 @@ $("sol").addEventListener("submit", (e) => {
   if (nota) L.push("Comentarios: " + nota);
   const datos = { nombre: nom.slice(0, 80), telefono: tel, monto: num(monto), plazo: n, unidad: uni, garantia: g, desc: desc.slice(0, 200), valor: val, nota: nota.slice(0, 300), fecha: new Date().toISOString(), origen: "web", estado: "nueva" };
   window.open("https://wa.me/523333063319?text=" + encodeURIComponent(L.join("\n")), "_blank", "noopener");
-  fetch("https://ntfy.sh/entreamigos-avisos-7q4k9x2m", { method: "POST", body: "$" + monto + " a " + n + " " + uni + (g === "aval" ? " con aval" : g === "sin" ? " sin garantía (tú decides)" : " con garantía " + GAR[g]) + ". Revísala en la app.", headers: { Title: "Nueva solicitud de préstamo", Click: "https://ventaentreamigos.com/cotiza/", Tags: "bell" } }).catch(() => {});
+  fetch("https://ntfy.sh/entreamigos-avisos-7q4k9x2m", { method: "POST", body: "Llegó una solicitud de préstamo desde la página. Revísala en la app.", headers: { Title: "Nueva solicitud de préstamo", Click: "https://ventaentreamigos.com/cotiza/", Tags: "bell" } }).catch(() => {});
   const listo = (id) => {
     const q = "?nueva" + (id ? "&sol=" + id : "") + "&nom=" + encodeURIComponent(nom) + (tel ? "&tel=" + tel : "");
     $("sol").innerHTML = `<h3>Recibimos tu solicitud</h3>
