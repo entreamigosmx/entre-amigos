@@ -7,6 +7,7 @@ import {
   getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, onSnapshot, arrayUnion, deleteField, getDocs,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { num, mxn, mxn2, GARANTIAS, GN, corridaMensual, corridaSemanal, factorGarantia, fechaPago, fcorta, avance, avanceInteres, vencido, desglosePagos, estadoCuenta, liquidacion, pagosInversion } from "./calc.js?v=14";
+import { safeData, verDoc, fileToData, miniaturaHTML } from "./archivos.js?v=1";
 
 const CONF = {
   apiKey: "AIzaSyDrp5lK7COul0RaI4nvN1vOx5sQ5tSJIW8",
@@ -1271,14 +1272,14 @@ function vOfrecidos() {
         <div class="actions" style="margin-top:6px"><button class="btn sm${open ? "" : " primary"}" type="button" data-vopen="${v.id}">${open ? "Ocultar fotos" : "Ver fotos y factura"}</button>
           <label class="inline">Estado <select data-vest="${v.id}">${Object.entries(VEST).map(([k, t]) => `<option value="${k}"${k === v.estado ? " selected" : ""}>${t}</option>`).join("")}</select></label>
           <button class="btn sm danger" type="button" data-vdel="${v.id}">Borrar</button></div>
-        ${open ? (F ? `<div class="vgal">${F.map((f) => `<a href="${f.data}" target="_blank" rel="noopener" data-vimg><img src="${f.data}" alt="${esc(SLOTN[f.slot] || f.slot)}" loading="lazy"><span>${esc(SLOTN[f.slot] || "Extra")}</span></a>`).join("")}</div>` : `<p class="muted">Cargando fotos…</p>`) : ""}
+        ${open ? (F ? `<div class="vgal">${F.map((f) => miniaturaHTML(f.data, SLOTN[f.slot] || "Extra")).join("")}</div>` : `<p class="muted">Cargando fotos…</p>`) : ""}
       </div>`;
     }).join("") : `<p class="muted">Todavía no hay autos ofrecidos.</p>`}</div></div>`;
   bindAutosSeg();
   $("v-ver") && ($("v-ver").onclick = () => { VVER = !VVER; vAutos(); });
   $("panel").querySelectorAll("[data-vopen]").forEach((b) => (b.onclick = () => { VOPEN = VOPEN === b.dataset.vopen ? "" : b.dataset.vopen; vAutos(); }));
   $("panel").querySelectorAll("select[data-vest]").forEach((s) => (s.onchange = () => updateDoc(doc(db, "ventas", s.dataset.vest), { estado: s.value })));
-  $("panel").querySelectorAll("[data-vimg]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); const w = window.open(); if (w) { w.document.write(`<title>Foto</title><body style="margin:0;background:#000"><img src="${a.querySelector("img").src}" style="width:100%">`); } }));
+  $("panel").querySelectorAll("[data-vimg]").forEach((a) => (a.onclick = (e) => { e.preventDefault(); const w = window.open(); if (w) { const src = safeData(a.querySelector("img")?.src); if (src) w.document.write(`<title>Foto</title><body style="margin:0;background:#000"><img src="${esc(src)}" style="width:100%">`); } }));
   $("panel").querySelectorAll("[data-vdel]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez para borrarlo con sus fotos"; return; }
     b.disabled = true; const id = b.dataset.vdel;
@@ -1289,7 +1290,7 @@ function vOfrecidos() {
 }
 
 /* ---------- Reglas de seguridad: se publican desde la app con un toque ---------- */
-const RULES_V = 5; // subir este número cada vez que cambie firestore.rules
+const RULES_V = 6; // subir este número cada vez que cambie firestore.rules
 let RULES_CUR = null;
 async function publicarReglas(btn, out) {
   const say = (t, ok) => { out.textContent = t; out.className = ok ? "ok" : "err"; out.hidden = false; };
@@ -3219,36 +3220,6 @@ const DEST = { pendiente: ["En revisión", "warn"], aprobado: ["Aprobado", "ok"]
 let DOCS_OPEN = "", docsUnsub = null;
 const docCount = (u) => { const d = u.docs || {}; const n = Object.keys(DOCS_BASE).filter((k) => d[k]).length; return `(${n}/${Object.keys(DOCS_BASE).length})`; };
 
-const BLOBS = {};
-function blobUrl(dataUrl) {
-  if (BLOBS[dataUrl.length + dataUrl.slice(-40)]) return BLOBS[dataUrl.length + dataUrl.slice(-40)];
-  const [h, b64] = dataUrl.split(","), mime = (h.match(/data:([^;]+)/) || [])[1] || "application/octet-stream";
-  const bin = atob(b64), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return (BLOBS[dataUrl.length + dataUrl.slice(-40)] = URL.createObjectURL(new Blob([arr], { type: mime })));
-}
-function fileToData(file) {
-  return new Promise((ok, bad) => {
-    if (file.type === "application/pdf") {
-      if (file.size > 650000) return bad(new Error("El PDF pesa más de 650 KB. Mejor tómale una foto o captura de pantalla."));
-      const fr = new FileReader(); fr.onload = () => ok({ data: fr.result, mime: "application/pdf" }); fr.onerror = () => bad(new Error("No se pudo leer el archivo.")); fr.readAsDataURL(file); return;
-    }
-    if (!file.type.startsWith("image/")) return bad(new Error("Sube una foto o un PDF."));
-    const img = new Image(), url = URL.createObjectURL(file);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const tryq = (max, q) => {
-        const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement("canvas");
-        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        return c.toDataURL("image/jpeg", q);
-      };
-      let d = tryq(1800, 0.75); if (d.length > 850000) d = tryq(1400, 0.65); if (d.length > 850000) d = tryq(1100, 0.6);
-      d.length > 900000 ? bad(new Error("La foto es demasiado pesada. Intenta con otra.")) : ok({ data: d, mime: "image/jpeg" });
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); bad(new Error("No se pudo abrir la foto.")); };
-    img.src = url;
-  });
-}
 const DOCS_EXTRA = { factura: "Factura endosada", tarjeta: "Tarjeta de circulación", otro: "Otro documento" };
 function docsCard(box, uid, admin, opts = {}) {
   const DOCS = opts.extra ? { ...DOCS_BASE, ...DOCS_EXTRA } : DOCS_BASE;
@@ -3320,15 +3291,7 @@ function docsCard(box, uid, admin, opts = {}) {
   docsUnsub = onSnapshot(collection(db, "expedientes", uid, "archivos"), (snap) => { FILES = {}; snap.docs.forEach((d) => (FILES[d.id] = d.data())); render(); }, () => { box.innerHTML = ""; });
   render();
 }
-// Visor a pantalla completa (se puede hacer zoom con los dedos).
-function verDoc(f, titulo) {
-  if (!f || !f.data) return;
-  const ov = document.createElement("div"); ov.className = "viewer";
-  ov.innerHTML = `<div class="vbar"><b>${esc(titulo || "Documento")}</b><span>${f.mime === "application/pdf" ? `<a class="btn sm" href="${blobUrl(f.data)}" target="_blank" rel="noopener">Abrir PDF</a> ` : ""}<button class="btn sm primary" type="button">Cerrar</button></span></div>
-    <div class="vbody">${f.mime === "application/pdf" ? `<iframe src="${blobUrl(f.data)}" title="${esc(titulo || "")}"></iframe>` : `<img src="${f.data}" alt="${esc(titulo || "")}">`}</div>`;
-  ov.querySelector("button").onclick = () => ov.remove();
-  document.body.appendChild(ov);
-}
+// Visor de archivos: ver archivos.js (verDoc).
 
 
 /* ---------- Agenda de cobranza (admin) ---------- */
