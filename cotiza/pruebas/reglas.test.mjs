@@ -24,7 +24,7 @@ const SVG = "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=";
 const ROMPE = 'data:image/jpeg;base64,AAAA" onerror="alert(1)';
 
 before(async () => {
-  env = await initializeTestEnvironment({ projectId: "demo-cotiza", firestore: { rules: readFileSync(new URL("../firestore.rules", import.meta.url), "utf8") } });
+  env = await initializeTestEnvironment({ projectId: "demo-cotiza", firestore: { rules: readFileSync(process.env.REGLAS || new URL("../firestore.rules", import.meta.url), "utf8") } });
 });
 after(async () => env && env.cleanup());
 beforeEach(async () => {
