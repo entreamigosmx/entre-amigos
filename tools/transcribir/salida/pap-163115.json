@@ -1,0 +1,170 @@
+{
+"texto": "es muy importante que tengas todos tus refrendos pagados dependiendo el año del vehículo pues que tengas la cantidad de refrendos que corresponda y si tuvo multas también que tengas todo en original",
+"palabras": [
+{
+"w": " es",
+"s": 0.0,
+"e": 0.48
+},
+{
+"w": " muy",
+"s": 0.48,
+"e": 0.72
+},
+{
+"w": " importante",
+"s": 0.72,
+"e": 1.28
+},
+{
+"w": " que",
+"s": 1.28,
+"e": 1.54
+},
+{
+"w": " tengas",
+"s": 1.54,
+"e": 2.0
+},
+{
+"w": " todos",
+"s": 2.0,
+"e": 2.2
+},
+{
+"w": " tus",
+"s": 2.2,
+"e": 2.4
+},
+{
+"w": " refrendos",
+"s": 2.4,
+"e": 2.8
+},
+{
+"w": " pagados",
+"s": 2.8,
+"e": 3.94
+},
+{
+"w": " dependiendo",
+"s": 3.94,
+"e": 4.48
+},
+{
+"w": " el",
+"s": 4.48,
+"e": 4.64
+},
+{
+"w": " año",
+"s": 4.64,
+"e": 4.88
+},
+{
+"w": " del",
+"s": 4.88,
+"e": 5.1
+},
+{
+"w": " vehículo",
+"s": 5.1,
+"e": 5.72
+},
+{
+"w": " pues",
+"s": 5.72,
+"e": 5.98
+},
+{
+"w": " que",
+"s": 5.98,
+"e": 6.14
+},
+{
+"w": " tengas",
+"s": 6.14,
+"e": 6.42
+},
+{
+"w": " la",
+"s": 6.42,
+"e": 6.54
+},
+{
+"w": " cantidad",
+"s": 6.54,
+"e": 6.82
+},
+{
+"w": " de",
+"s": 6.82,
+"e": 7.06
+},
+{
+"w": " refrendos",
+"s": 7.06,
+"e": 7.46
+},
+{
+"w": " que",
+"s": 7.46,
+"e": 7.7
+},
+{
+"w": " corresponda",
+"s": 7.7,
+"e": 8.32
+},
+{
+"w": " y",
+"s": 8.32,
+"e": 8.56
+},
+{
+"w": " si",
+"s": 8.56,
+"e": 8.66
+},
+{
+"w": " tuvo",
+"s": 8.66,
+"e": 8.94
+},
+{
+"w": " multas",
+"s": 8.94,
+"e": 9.4
+},
+{
+"w": " también",
+"s": 9.4,
+"e": 9.62
+},
+{
+"w": " que",
+"s": 9.62,
+"e": 9.86
+},
+{
+"w": " tengas",
+"s": 9.86,
+"e": 10.26
+},
+{
+"w": " todo",
+"s": 10.26,
+"e": 10.5
+},
+{
+"w": " en",
+"s": 10.5,
+"e": 10.72
+},
+{
+"w": " original",
+"s": 10.72,
+"e": 11.14
+}
+]
+}
