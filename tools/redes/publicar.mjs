@@ -1,6 +1,7 @@
 // Publica un auto en Instagram (carrusel) y en la página de Facebook, sin Canva.
 //
-//   node tools/redes/publicar.mjs preparar <slug> [--sin-precio] [--fotos 01,03,05]
+//   node tools/redes/publicar.mjs preparar <slug> [--sin-precio] [--sin-tachado] [--fotos 01,03,05]
+//       --sin-tachado: no muestra el precio anterior (republicaciones: que se vea como auto nuevo).
 //       Genera en fotos/<slug>/redes/: portada.jpg, 01.jpg... (1080x1350) y texto.txt
 //       (texto para Instagram/Facebook y para Marketplace). No publica nada.
 //   node tools/redes/publicar.mjs publicar <slug> [--solo ig|fb] [--forzar]
@@ -103,8 +104,8 @@ ${precio}</div>
 </body></html>`;
 }
 
-async function preparar(slug, { conPrecio = true, fotos } = {}) {
-  const a = autoDe(slug);
+async function preparar(slug, { conPrecio = true, fotos, sinTachado = false } = {}) {
+  const a = { ...autoDe(slug), ...(sinTachado ? { precioAnterior: null } : {}) };
   const dir = resolve(RAIZ, `fotos/${slug}/redes`);
   mkdirSync(dir, { recursive: true });
   let lista = (a.galeria || [a.foto]).filter(p => !/^https?:/.test(p));
@@ -280,7 +281,7 @@ async function verificar() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [accion, slug, ...r] = process.argv.slice(2);
   const opt = k => { const i = r.indexOf(k); return i >= 0 ? r[i + 1] : undefined; };
-  const run = { preparar: () => preparar(slug, { conPrecio: !r.includes('--sin-precio'), fotos: opt('--fotos') }),
+  const run = { preparar: () => preparar(slug, { conPrecio: !r.includes('--sin-precio'), fotos: opt('--fotos'), sinTachado: r.includes('--sin-tachado') }),
     publicar: () => publicar(slug, { solo: opt('--solo'), forzar: r.includes('--forzar') }),
     historias: () => historias(slug, r[0]),
     reel: () => reel(slug, { solo: opt('--solo') }),
