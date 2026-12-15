@@ -1010,7 +1010,8 @@
   "nombre": "Ford Transit",
   "version": "Courier",
   "video": "fotos/ford-transit-2022/video.mp4",
-  "videoPoster": "fotos/ford-transit-2022/video.jpg"
+  "videoPoster": "fotos/ford-transit-2022/video.jpg",
+  "apartado": true
  },
  {
   "title": "Can-Am Ryker 2023",
