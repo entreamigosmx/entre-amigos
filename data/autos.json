@@ -146,7 +146,7 @@
   "precioEspecial": true,
   "categoria": "SUV",
   "kilometraje": 55000,
-  "disponible": true,
+  "disponible": false,
   "destacado": false,
   "orden": 2.1,
   "galeria": [
