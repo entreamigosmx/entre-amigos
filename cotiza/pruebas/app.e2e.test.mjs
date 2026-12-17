@@ -246,6 +246,8 @@ if (GRUPOS.includes("avisos")) {
   test("iPhone · cliente pide un préstamo: el aviso sale sin nombre ni monto", async () => {
     await sembrar(); const r = await abrir("iPhone 14"); const p = r.p; await entrar(r, CLI.email);
     await r.ctx.route("https://wa.me/**", (rt) => rt.abort());
+    // Esperar a que la app termine de dibujar la pantalla del cliente (si no, el formulario se vuelve a dibujar y se pierde lo escrito).
+    await p.locator("#s-monto").waitFor({ state: "visible" }); await p.locator("#docs-box").getByText("Mis documentos").waitFor(); await p.waitForTimeout(1500);
     await p.fill("#s-monto", "12345"); await p.fill("#s-plazo", "6");
     await p.selectOption("#s-gar", { index: 0 }); await p.fill("#s-val", "50000").catch(() => {});
     await p.locator("#s-monto").evaluate((el) => el.form.requestSubmit());
