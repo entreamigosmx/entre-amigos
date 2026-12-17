@@ -12,6 +12,9 @@ on:
       fotos:
         description: "Fotos a usar, en orden (ej. 02,05,07). Vacío = las primeras 9. Con slug 'destacadas': grupo de historias (servicios, ubicacion o resenas)"
         required: false
+      portada:
+        description: "Foto de portada (ej. 03). Vacío = la foto principal del auto"
+        required: false
       tachado:
         description: "Mostrar el precio anterior tachado (apagar al republicar autos viejos)"
         type: boolean
@@ -96,9 +99,9 @@ jobs:
           [ "$SOLO" = "ninguno" ] || node tools/redes/publicar.mjs historias redes/destacadas "${GRUPOS:-servicios,ubicacion,resenas}"
       - name: Preparar portada, fotos y textos
         if: ${{ !contains(fromJSON('["verificar","disponibles","destacadas","comentarios","responder","reel"]'), inputs.slug) }}
-        env: { SLUG: "${{ inputs.slug }}", FOTOS: "${{ inputs.fotos }}", PRECIO: "${{ inputs.precio }}", TACHADO: "${{ inputs.tachado }}" }
+        env: { SLUG: "${{ inputs.slug }}", FOTOS: "${{ inputs.fotos }}", PRECIO: "${{ inputs.precio }}", TACHADO: "${{ inputs.tachado }}", PORTADA: "${{ inputs.portada }}" }
         run: |
-          ARGS=""; [ "$PRECIO" = "true" ] || ARGS="--sin-precio"; [ "$TACHADO" = "false" ] && ARGS="$ARGS --sin-tachado"; [ -n "$FOTOS" ] && ARGS="$ARGS --fotos $FOTOS"
+          ARGS=""; [ "$PRECIO" = "true" ] || ARGS="--sin-precio"; [ "$TACHADO" = "false" ] && ARGS="$ARGS --sin-tachado"; [ -n "$PORTADA" ] && ARGS="$ARGS --portada $PORTADA"; [ -n "$FOTOS" ] && ARGS="$ARGS --fotos $FOTOS"
           node tools/redes/publicar.mjs preparar "$SLUG" $ARGS
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
