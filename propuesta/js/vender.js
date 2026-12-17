@@ -75,7 +75,7 @@ $("vf").addEventListener("submit", async (e) => {
       n++;
     }
     $("v-bar").style.width = "100%";
-    fetch("https://ntfy.sh/entreamigos-avisos-7q4k9x2m", { method: "POST", body: `${auto}, ${v("v-km")} km, con ${lista.length} fotos. Revísalo en la app.`, headers: { Title: "Nuevo auto ofrecido", Click: "https://ventaentreamigos.com/cotiza/", Tags: "car" } }).catch(() => {});
+    fetch("https://ntfy.sh/entreamigos-avisos-7q4k9x2m", { method: "POST", body: "Alguien ofreció un auto en Vende tu auto. Revísalo en la app.", headers: { Title: "Nuevo auto ofrecido", Click: "https://ventaentreamigos.com/cotiza/", Tags: "car" } }).catch(() => {});
     const msg = `Hola, soy ${v("v-nom")}. Quiero vender mi auto.\n\nAuto: ${auto}\nKilometraje: ${v("v-km")} km${num(v("v-precio")) ? "\nEspero recibir: $" + v("v-precio") : ""}\nMe interesa: ${$("v-como").value}\n\nYa subí las fotos y la factura en su página.`;
     $("vf").hidden = true; const d = $("v-done"); d.hidden = false;
     d.innerHTML = `<h2>Recibimos tu auto</h2><p class="muted">Ya tenemos tus datos, las fotos de tu auto y tu factura. Revisamos y te mandamos tu propuesta por WhatsApp.</p><a class="btn primary wa" href="${wa(msg)}" target="_blank" rel="noopener">${WA_ICON}Avisar por WhatsApp</a><a class="btn quiet" href="inventario.html">Ver autos en venta</a>`;

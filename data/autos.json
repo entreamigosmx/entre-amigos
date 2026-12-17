@@ -146,7 +146,7 @@
   "precioEspecial": true,
   "categoria": "SUV",
   "kilometraje": 55000,
-  "disponible": true,
+  "disponible": false,
   "destacado": false,
   "orden": 2.1,
   "galeria": [
@@ -264,7 +264,7 @@
   "modelo": "1500 Limited",
   "anio": 2021,
   "precio": 799000,
-  "precioEspecial": true,
+  "precioEspecial": false,
   "categoria": "Pickup",
   "disponible": true,
   "destacado": true,
@@ -294,8 +294,7 @@
   ],
   "portada": true,
   "nombre": "RAM 1500",
-  "version": "Limited",
-  "precioAnterior": 880000
+  "version": "Limited"
  },
  {
   "title": "Mercedes-Benz A35 AMG 2024",
@@ -717,8 +716,7 @@
   "modelo": "Spyder RT",
   "anio": 2018,
   "precio": 330000,
-  "precioAnterior": 349000,
-  "precioEspecial": true,
+  "precioEspecial": false,
   "categoria": "Trimoto",
   "disponible": true,
   "destacado": false,
@@ -909,7 +907,7 @@
   "modelo": "Spyder F3",
   "anio": 2018,
   "precio": 270000,
-  "precioEspecial": true,
+  "precioEspecial": false,
   "categoria": "Trimoto",
   "disponible": true,
   "destacado": false,
@@ -924,7 +922,6 @@
   "foto": "fotos/can-am-spyder-f3-2018/01.jpg",
   "kilometraje": 23000,
   "descripcion": "<p>Estilo, comodidad y la emoción de rodar en tres ruedas. Una Spyder F3 lista para carretera, con 23,000 km, sin adeudos y servicios al corriente en agencia.</p><h4>Equipamiento</h4><ul><li>Maletas laterales</li><li>Respaldo para pasajero</li><li>Parabrisas alto</li><li>Asiento para dos personas</li></ul><h4>Historial</h4><ul><li>23,000 km</li><li>Servicios al corriente en agencia</li><li>Sin adeudos</li></ul><p>Tomamos tu vehículo a cuenta y contamos con opciones de financiamiento. Agenda tu visita en Entre Amigos, Guadalajara, Jalisco.</p>",
-  "precioAnterior": 290000,
   "categorias": [
    "Motos"
   ],
@@ -1010,7 +1007,8 @@
   "nombre": "Ford Transit",
   "version": "Courier",
   "video": "fotos/ford-transit-2022/video.mp4",
-  "videoPoster": "fotos/ford-transit-2022/video.jpg"
+  "videoPoster": "fotos/ford-transit-2022/video.jpg",
+  "apartado": true
  },
  {
   "title": "Can-Am Ryker 2023",

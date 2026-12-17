@@ -70,7 +70,7 @@ $("cf").addEventListener("submit", async (e) => {
     const ref = await F.addDoc(F.collection(db, "solicitudes"), { nombre: v("c-nom").slice(0, 80), telefono: tel, monto, plazo: PL, unidad: "semanas", garantia: "empresa", desc: v("c-puesto").slice(0, 100), fecha: new Date().toISOString(), origen: "convenio", estado: "nueva", empresa: CV.empresa, empresaNombre: CV.nombre, nDocs: docs.length });
     let n = 0;
     for (const [k, blob] of docs) { $("c-ptxt").textContent = `Subiendo documentos: ${n + 1} de ${docs.length}`; $("c-bar").style.width = Math.round((n / docs.length) * 100) + "%"; await F.setDoc(F.doc(db, "solicitudes", ref.id, "docs", k), { data: await b64(blob) }); n++; }
-    fetch("https://ntfy.sh/entreamigos-avisos-7q4k9x2m", { method: "POST", body: `${v("c-nom")} (${CV.nombre}) pide ${mxn(monto)} a ${PL} semanas. Revísalo en la app.`, headers: { Title: "Solicitud por convenio", Click: "https://ventaentreamigos.com/cotiza/", Tags: "moneybag" } }).catch(() => {});
+    fetch("https://ntfy.sh/entreamigos-avisos-7q4k9x2m", { method: "POST", body: "Llegó una solicitud por convenio. Revísala en la app.", headers: { Title: "Solicitud por convenio", Click: "https://ventaentreamigos.com/cotiza/", Tags: "moneybag" } }).catch(() => {});
     fin();
   } catch (er) { $("c-send").disabled = false; $("c-prog").hidden = true; err("No se pudo enviar. Revisa tu internet e intenta de nuevo."); }
 });
