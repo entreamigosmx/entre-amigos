@@ -4,11 +4,11 @@ import {
   createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signOut, sendEmailVerification, deleteUser,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, onSnapshot, arrayUnion, deleteField, getDocs,
+  getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, onSnapshot, arrayUnion, deleteField, getDocs, runTransaction, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { num, mxn, mxn2, GARANTIAS, GN, corridaMensual, corridaSemanal, factorGarantia, fechaPago, fcorta, avance, avanceInteres, vencido, desglosePagos, estadoCuenta, liquidacion, pagosInversion } from "./calc.js?v=14";
 import { safeData, verDoc, fileToData, miniaturaHTML } from "./archivos.js?v=2";
-import { migrarExpediente } from "./expedientes.js?v=1";
+import { migrarExpediente, copiable } from "./expedientes.js?v=2";
 
 const CONF = {
   apiKey: "AIzaSyDrp5lK7COul0RaI4nvN1vOx5sQ5tSJIW8",
@@ -147,7 +147,7 @@ async function ensureUser(u, nombre) {
   const ref = doc(db, "usuarios", u.uid);
   const s = await getDoc(ref);
   if (s.exists()) return s.data();
-  const d = { nombre: nombre || PEND_NAME || u.displayName || (u.email || "").split("@")[0], email: (u.email || "").toLowerCase(), rol: ADMINS.includes((u.email || "").toLowerCase()) ? "admin" : "cliente", solicita: TIPO === "colaborador" ? "equipo" : TIPO === "empresa" ? "empresa" : "", telefono: PEND_TEL || PEND_TEL_Q || "", creado: new Date().toISOString() };
+  const d = { nombre: String(nombre || PEND_NAME || u.displayName || (u.email || "").split("@")[0]).slice(0, 120), email: (u.email || "").toLowerCase(), rol: ADMINS.includes((u.email || "").toLowerCase()) ? "admin" : "cliente", solicita: TIPO === "colaborador" ? "equipo" : TIPO === "empresa" ? "empresa" : "", telefono: String(PEND_TEL || PEND_TEL_Q || "").slice(0, 20), creado: new Date().toISOString() };
   await setDoc(ref, d);
   if (d.rol !== "admin" && d.solicita === "empresa") avisar("Empresa interesada en convenio", (d.nombre || "Alguien") + " creó su cuenta desde Convenios para empresas. Revísalo en Personas.");
   else if (d.rol !== "admin") avisar(d.solicita === "equipo" ? "Nuevo colaborador por aprobar" : "Nuevo cliente registrado", d.solicita === "equipo" ? "Alguien pidió acceso como colaborador. Revísalo en Personas." : "Se creó una cuenta de cliente nueva en la app.");
@@ -2683,7 +2683,7 @@ function fichaBind(p) {
   // Nunca borra un documento si en la cuenta hay otro diferente: conserva los dos, lo registra y lo avisa aquí.
   if (MIGRAR_EXPEDIENTES && p.clienteUid && !MIGR[p.id]) {
     MIGR[p.id] = 1;
-    migrarExpediente({ collection, doc, getDocs, getDoc, setDoc, deleteDoc, updateDoc }, db, p.id, p.clienteUid).then((r) => {
+    migrarExpediente({ collection, doc, getDocs, getDoc, runTransaction, deleteField }, db, p.id, p.clienteUid, { valido: copiable(safeData) }).then((r) => {
       const malos = [...r.conflicto, ...r.bloqueado, ...r.error];
       if (!malos.length) return;
       console.error("Migración de expediente con pendientes", p.id, r);
@@ -3020,8 +3020,9 @@ async function borrarCuenta(email, uid, btn) {
   }
   if (email) await setDoc(doc(db, "borrados", email.toLowerCase()), { fecha: new Date().toISOString() }).catch(() => {});
   if (uid) {
-    await Promise.all(Object.keys({ ...DOCS_BASE, ...DOCS_EXTRA }).map((k) => deleteDoc(doc(db, "expedientes", uid, "archivos", k)).catch(() => {})));
-    await deleteDoc(doc(db, "usuarios", uid)).catch(() => {});
+    // Documentos y cuenta en un solo lote (todo o nada), para que no queden documentos sin cuenta ni al revés.
+    try { const b = writeBatch(db); Object.keys({ ...DOCS_BASE, ...DOCS_EXTRA }).forEach((k) => b.delete(doc(db, "expedientes", uid, "archivos", k))); b.delete(doc(db, "usuarios", uid)); await b.commit(); }
+    catch (e) { console.error("No se borraron sus documentos", e); acceso = false; msg("Se quitó el acceso, pero sus documentos no se borraron (" + (e.code || e.message) + "). Intenta otra vez."); }
   }
   if (acceso) { await deleteDoc(doc(db, "borrados", email.toLowerCase())).catch(() => {}); msg(`Listo: la cuenta de ${email} quedó borrada por completo. Ya puede registrarse de nuevo.`); }
   if (btn) { btn.disabled = false; btn.textContent = btn.id === "bc-b" ? "Borrar cuenta" : "Borrar registro"; btn.dataset.sure = ""; }
@@ -3261,6 +3262,14 @@ function docsCard(box, uid, admin, opts = {}) {
           <p class="err" data-er="${k}" hidden></p>
         </div>`;
       }).join("")}</div></div>`;
+    // El documento y su estado en la cuenta (usuarios.docs) se guardan en un solo lote: o quedan los dos o ninguno
+    // (las reglas lo exigen). Los expedientes p_<préstamo> no tienen cuenta. Los errores se muestran, no se callan.
+    const conCuenta = !uid.startsWith("p_") && (!admin || USERS.some((x) => x.uid === uid));
+    const junto = (k, estado, escribe) => {
+      const b = writeBatch(db); escribe(b, doc(db, "expedientes", uid, "archivos", k));
+      if (conCuenta) b.update(doc(db, "usuarios", uid), { ["docs." + k]: estado === null ? deleteField() : estado });
+      return b.commit();
+    };
     box.querySelectorAll("[data-up]").forEach((inp) => inp.addEventListener("change", async () => {
       const k = inp.dataset.up, file = inp.files[0], er = box.querySelector(`[data-er="${k}"]`); if (!file) return;
       const fd = box.querySelector(`[data-fd="${k}"]`)?.value || "";
@@ -3268,13 +3277,13 @@ function docsCard(box, uid, admin, opts = {}) {
       er.hidden = false; er.className = "ok"; er.textContent = viejo(fd) ? "Tu comprobante tiene más de 3 meses. Lo subimos y lo revisamos; si hace falta te pediremos uno más reciente. Subiendo…" : "Subiendo…";
       try {
         const { data, mime } = await fileToData(file);
-        await setDoc(doc(db, "expedientes", uid, "archivos", k), { data, mime, nombre: file.name || k, fecha: new Date().toISOString(), fechaDoc: fd, estado: admin ? "aprobado" : "pendiente", nota: "", por: ME.uid });
-        await updateDoc(doc(db, "usuarios", uid), { ["docs." + k]: admin ? "aprobado" : "pendiente" }).catch(() => {});
+        const estado = admin ? "aprobado" : "pendiente";
+        await junto(k, estado, (b, r) => b.set(r, { data, mime, nombre: file.name || k, fecha: new Date().toISOString(), fechaDoc: fd, estado, nota: "", por: ME.uid }));
       } catch (e) { er.className = "err"; er.textContent = e.message || "No se pudo subir. Intenta de nuevo."; }
     }));
     box.querySelectorAll("[data-see]").forEach((b) => (b.onclick = () => verDoc(FILES[b.dataset.see], DOCS[b.dataset.see])));
-    const setEst = (k, estado, nota) => Promise.all([updateDoc(doc(db, "expedientes", uid, "archivos", k), { estado, nota }), updateDoc(doc(db, "usuarios", uid), { ["docs." + k]: estado }).catch(() => {})])
-      .catch((e) => { const er = box.querySelector(`[data-er="${k}"]`); if (er) { er.hidden = false; er.className = "err"; er.textContent = "No se pudo guardar. Intenta de nuevo."; } return false; });
+    const fallo = (k, e) => { console.error("Expediente: no se guardó", k, e); const er = box.querySelector(`[data-er="${k}"]`); if (er) { er.hidden = false; er.className = "err"; er.textContent = "No se pudo guardar. Intenta de nuevo."; } return false; };
+    const setEst = (k, estado, nota) => junto(k, estado, (b, r) => b.update(r, { estado, nota })).then(() => true, (e) => fallo(k, e));
     const avisaDoc = (k, ok, nota) => {
       if (!admin) return; const u = USERS.find((x) => x.uid === uid) || opts.who || {};
       notice(u.nombre || "", u.telefono, ok ? `Hola ${u.nombre || ""}, ya revisamos tu ${DOCS[k]} y quedó aprobado.${nota ? " " + nota + "." : ""} Gracias.\n\nEntre Amigos` : `Hola ${u.nombre || ""}, revisamos tu ${DOCS[k]} y necesitamos que lo subas de nuevo.${nota ? "\nMotivo: " + nota : ""}\n\nPuedes hacerlo aquí:\n${PORTAL()}\n\nEntre Amigos`, ok ? "Documento aprobado" : "Documento rechazado", u.email);
@@ -3289,14 +3298,12 @@ function docsCard(box, uid, admin, opts = {}) {
     })));
     box.querySelectorAll("[data-na]").forEach((b) => (b.onclick = async () => {
       const k = b.dataset.na;
-      await setDoc(doc(db, "expedientes", uid, "archivos", k), { estado: "noaplica", nota: "", fecha: new Date().toISOString(), por: ME.uid });
-      await updateDoc(doc(db, "usuarios", uid), { ["docs." + k]: "noaplica" }).catch(() => {});
+      await junto(k, "noaplica", (b, r) => b.set(r, { estado: "noaplica", nota: "", fecha: new Date().toISOString(), por: ME.uid })).catch((e) => fallo(k, e));
     }));
     box.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
       if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez para borrarlo"; return; }
       const k = b.dataset.rm;
-      await deleteDoc(doc(db, "expedientes", uid, "archivos", k));
-      await updateDoc(doc(db, "usuarios", uid), { ["docs." + k]: deleteField() }).catch(() => {});
+      await junto(k, null, (b, r) => b.delete(r)).catch((e) => fallo(k, e));
     }));
   };
   docsUnsub = onSnapshot(collection(db, "expedientes", uid, "archivos"), (snap) => { FILES = {}; snap.docs.forEach((d) => (FILES[d.id] = d.data())); render(); }, () => { box.innerHTML = ""; });

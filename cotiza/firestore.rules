@@ -1,7 +1,8 @@
 rules_version = '2';
-// Versión 7. Se publican desde la app (Ajustes > Publicar reglas ahora).
+// Versión 7 (revisión final). Se publican desde la app (Ajustes > Publicar reglas ahora).
 // v6: archivos validados por su contenido real (fotos JPEG/PNG/WebP y PDF), comprobantes con lista de campos.
-// v7: Base64 bien formado; expedientes: el cliente no sustituye aprobados ni "no aplica"; bitácora de migración.
+// v7: Base64 bien formado; expedientes: el cliente no sustituye aprobados ni "no aplica"; bitácora de migración;
+//     el expediente y usuarios.docs se guardan juntos; la cuenta nueva solo se crea con los datos básicos.
 // Si hubiera que revertir, NUNCA volver a una versión sin archivoOk/fotoOk/mimeOk.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -30,7 +31,9 @@ service cloud.firestore {
     function mimeOk(m) { return m in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] && request.resource.data.data.matches('^data:' + m + ';base64,.*'); }
     match /usuarios/{uid} {
       allow read: if admin() || (signed() && request.auth.uid == uid);
-      allow create: if signed() && request.auth.uid == uid
+      // Cuenta nueva: solo los datos básicos, como cliente, con su propio correo. Nada de documentos, inversionista,
+      // convenio ni empresa (eso lo pone el administrador después).
+      allow create: if signed() && request.auth.uid == uid && altaOk()
         && (request.resource.data.rol == 'cliente' || (admin() && request.resource.data.rol == 'admin'));
       // El usuario no puede cambiar su propio rol, inversionista, convenioOk ni empresa: solo el administrador.
       allow update: if admin() || (signed() && request.auth.uid == uid && request.resource.data.rol == resource.data.rol
@@ -39,6 +42,15 @@ service cloud.firestore {
         && request.resource.data.get('empresa', '') == resource.data.get('empresa', '')
         && docsOk(uid));
       allow delete: if admin();
+    }
+    function altaOk() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['nombre', 'email', 'rol', 'solicita', 'telefono', 'creado'])
+        && d.get('solicita', '') in ['', 'equipo', 'empresa']
+        && d.get('nombre', '') is string && d.get('nombre', '').size() <= 120
+        && d.get('email', '') == request.auth.token.get('email', '').lower()
+        && d.get('telefono', '') is string && d.get('telefono', '').size() <= 20
+        && d.get('creado', '') is string && d.get('creado', '').size() <= 40;
     }
     // Estado de documentos en usuarios.docs (lo que cuenta la app): el cliente solo puede poner "pendiente" en UNO
     // de sus documentos base, y solo si ese documento de su expediente realmente está pendiente.
@@ -80,30 +92,55 @@ service cloud.firestore {
     // pendiente o rechazado. Un documento aprobado o "no aplica" no lo puede sustituir: el administrador debe reabrirlo
     // (rechazarlo con motivo) primero. Administrador: sube archivos válidos, marca "no aplica" (sin archivo) y cambia
     // estado o nota sin tocar el archivo (aunque el archivo viejo esté bloqueado).
+    // Toda escritura va junto con usuarios.docs (mismo lote): si la cuenta existe, su docs[tipo] debe quedar igual al
+    // estado nuevo del documento (o sin estado si se borra). Expedientes p_<préstamo> no tienen cuenta.
     match /expedientes/{uid}/archivos/{tipo} {
       allow read: if admin() || (signed() && request.auth.uid == uid);
-      allow create, update: if admin() && archivoOk(request.resource.data.data) && mimeOk(request.resource.data.get('mime', ''));
+      allow create, update: if admin() && archivoOk(request.resource.data.data) && mimeOk(request.resource.data.get('mime', ''))
+        && docsJunto(uid, tipo, request.resource.data.get('estado', null));
       allow create, update: if admin() && request.resource.data.estado == 'noaplica' && !('data' in request.resource.data)
-        && request.resource.data.keys().hasOnly(['estado', 'nota', 'fecha', 'por']);
+        && request.resource.data.keys().hasOnly(['estado', 'nota', 'fecha', 'por'])
+        && docsJunto(uid, tipo, 'noaplica');
       allow update: if admin() && resource.data.keys().hasAll(['data']) && request.resource.data.keys().hasAll(['data'])
         && request.resource.data.data == resource.data.data && request.resource.data.get('mime', '') == resource.data.get('mime', '')
-        && request.resource.data.estado in ['pendiente', 'aprobado', 'rechazado'];
+        && request.resource.data.estado in ['pendiente', 'aprobado', 'rechazado']
+        && docsJunto(uid, tipo, request.resource.data.estado);
       allow create: if cliSube(uid, tipo);
       allow update: if cliSube(uid, tipo) && resource.data.get('estado', '') in ['pendiente', 'rechazado'];
-      allow delete: if admin();
+      allow delete: if admin() && docsJunto(uid, tipo, null);
+    }
+    function docsJunto(uid, tipo, est) {
+      return !existsAfter(/databases/$(database)/documents/usuarios/$(uid))
+        || getAfter(/databases/$(database)/documents/usuarios/$(uid)).data.get('docs', {}).get(tipo, null) == est;
     }
     function cliSube(uid, tipo) {
       return signed() && request.auth.uid == uid && tipo in ['ine_f', 'ine_r', 'domicilio', 'constancia']
         && request.resource.data.keys().hasOnly(['data', 'mime', 'nombre', 'fecha', 'fechaDoc', 'estado', 'nota', 'por'])
         && request.resource.data.estado == 'pendiente' && request.resource.data.get('nota', '') == ''
         && request.resource.data.get('por', '') == request.auth.uid
-        && archivoOk(request.resource.data.data) && mimeOk(request.resource.data.get('mime', ''));
+        && archivoOk(request.resource.data.data) && mimeOk(request.resource.data.get('mime', ''))
+        // y en el mismo lote marca ese documento como pendiente en su cuenta (que ya debe existir).
+        && getAfter(/databases/$(database)/documents/usuarios/$(uid)).data.get('docs', {}).get(tipo, null) == 'pendiente';
     }
     // Bitácora de la migración de expedientes (p_<préstamo> -> cuenta del cliente): solo se agrega, nunca se cambia.
     match /bitacora_migracion/{id} {
       allow read: if admin();
       allow create: if admin() && request.resource.data.keys().hasOnly(['pid', 'uid', 'tipo', 'resultado', 'motivo', 'fecha'])
-        && request.resource.data.resultado in ['movido', 'ya_estaba', 'conflicto', 'bloqueado', 'error'];
+        && request.resource.data.keys().hasAll(['pid', 'uid', 'tipo', 'resultado', 'fecha'])
+        && request.resource.data.pid is string && request.resource.data.pid.size() > 0 && request.resource.data.pid.size() <= 60
+        && request.resource.data.uid is string && request.resource.data.uid.size() > 0 && request.resource.data.uid.size() <= 128
+        && request.resource.data.tipo is string && request.resource.data.tipo.size() > 0 && request.resource.data.tipo.size() <= 30
+        && request.resource.data.fecha is string && request.resource.data.fecha.size() <= 40
+        && request.resource.data.get('motivo', '') is string && request.resource.data.get('motivo', '').size() <= 120
+        && request.resource.data.resultado in ['movido', 'ya_estaba', 'conflicto', 'bloqueado', 'error']
+        && (!(request.resource.data.resultado in ['movido', 'ya_estaba']) || migroBien(request.resource.data));
+    }
+    // Un registro "movido" o "ya_estaba" solo se acepta en el mismo envío en que el origen se borra y el destino
+    // queda idéntico a lo que había en el origen.
+    function migroBien(d) {
+      let o = /databases/$(database)/documents/expedientes/$('p_' + d.pid)/archivos/$(d.tipo);
+      let n = /databases/$(database)/documents/expedientes/$(d.uid)/archivos/$(d.tipo);
+      return exists(o) && !existsAfter(o) && existsAfter(n) && getAfter(n).data == get(o).data;
     }
     match /solicitudes/{id} {
       allow create: if request.resource.data.estado == 'nueva'
