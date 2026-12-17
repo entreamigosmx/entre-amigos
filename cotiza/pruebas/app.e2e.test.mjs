@@ -54,7 +54,7 @@ async function sembrar({ conCuentaCliente = true } = {}) {
     const db = c.firestore();
     await setDoc(doc(db, "usuarios", ids.adm), { rol: "admin", nombre: "Admin Prueba", email: ADMIN });
     if (!ids.cli) return;
-    await setDoc(doc(db, "usuarios", ids.cli), { rol: "cliente", nombre: CLI.nombre, email: CLI.email, telefono: CLI.tel });
+    await setDoc(doc(db, "usuarios", ids.cli), { rol: "cliente", nombre: CLI.nombre, email: CLI.email, telefono: CLI.tel, docs: { ine_f: "pendiente", constancia: "pendiente", domicilio: "aprobado" } });
     await setDoc(doc(db, "prestamos", "pr1"), { tipo: "garantia", cliente: CLI.nombre, telefono: CLI.tel, clienteUid: ids.cli, clienteEmail: CLI.email, monto: 12345, tasa: 5, plazo: 6, inicio: "2026-11-01", por: ids.adm, cotId: "", garantia: "auto", desc: "", pagos: [], creado: "2026-11-01T12:00:00.000Z" });
     const base = { nombre: "x", fecha: "2026-11-02T12:00:00.000Z", fechaDoc: "", nota: "", por: ids.cli };
     await setDoc(doc(db, "expedientes", ids.cli, "archivos", "ine_f"), { ...base, data: FOTO_JPG, mime: "image/jpeg", estado: "pendiente" });
@@ -177,7 +177,9 @@ if (GRUPOS.includes("archivos")) {
       assert.equal((await leer(`expedientes/${ids.cli}/archivos/ine_f`))?.mime, "image/jpeg", "el destino no se toca");
       assert.equal(await leer(`expedientes/p_pr1/archivos/factura`), null, "el que sí se pasó ya no está en el origen");
       assert.equal((await leer(`expedientes/${ids.cli}/archivos/factura`))?.data, FOTO_JPG, "y quedó idéntico en la cuenta");
-      assert.equal((await leer(`bitacora_migracion/pr1_ine_f_conflicto`))?.resultado, "conflicto");
+      assert.equal((await leer(`bitacora_migracion/pr1_ine_f_conflicto_20261102120000000`))?.resultado, "conflicto");
+      assert.equal((await leer(`bitacora_migracion/pr1_factura_movido_20261102120000000`))?.resultado, "movido");
+      assert.equal((await leer(`usuarios/${ids.cli}`))?.docs?.factura, "aprobado", "el estado en la cuenta se movió junto con el documento");
       }
       await item("INE (frente)").getByRole("button", { name: "Ver en grande" }).click();
       assert.ok(await p.locator(".viewer .vbody img").evaluate((i) => i.decode().then(() => i.naturalWidth)) > 0);
@@ -189,6 +191,7 @@ if (GRUPOS.includes("archivos")) {
       await item("INE (frente)").getByRole("button", { name: "Aprobar", exact: true }).click();
       await item("INE (frente)").getByText("Aprobado").waitFor();
       assert.equal((await leer(`expedientes/${ids.cli}/archivos/ine_f`)).estado, "aprobado");
+      assert.equal((await esperarDoc(`usuarios/${ids.cli}`, (u) => u.docs?.ine_f === "aprobado"))?.docs?.ine_f, "aprobado", "la aprobación se guardó también en la cuenta");
       // Archivo viejo bloqueado: aviso claro, sin Aprobar; Ver en grande no abre nada; Borrar sí funciona
       const dom = item("Comprobante de domicilio");
       assert.match(await dom.innerText(), /BLOQUEADO/i);
@@ -202,12 +205,14 @@ if (GRUPOS.includes("archivos")) {
       await dom.getByRole("button", { name: "Pedir que lo suba otra vez" }).click();
       const reab = await esperarDoc(`expedientes/${ids.cli}/archivos/domicilio`, (d) => d.estado === "rechazado");
       assert.equal(reab.estado, "rechazado"); assert.equal(reab.data, HTML, "el archivo bloqueado se conserva");
+      assert.equal((await esperarDoc(`usuarios/${ids.cli}`, (u) => u.docs?.domicilio === "rechazado"))?.docs?.domicilio, "rechazado");
       await p.locator(".notice").filter({ hasText: /Documento rechazado|necesitamos/ }).first().waitFor({ timeout: 5000 }).catch(() => {});
       await p.keyboard.press("Escape").catch(() => {});
       await dom.getByRole("button", { name: "Borrar" }).click();
       await dom.getByRole("button", { name: "Toca otra vez para borrarlo" }).click();
       await box.locator(".item").filter({ hasText: "Comprobante de domicilio" }).getByText("Falta").waitFor();
       assert.equal(await leer(`expedientes/${ids.cli}/archivos/domicilio`), null);
+      assert.equal("domicilio" in ((await esperarDoc(`usuarios/${ids.cli}`, (u) => !("domicilio" in (u.docs || {}))))?.docs || {}), false, "al borrarlo también se quita de la cuenta");
       assert.equal(await p.evaluate(() => window.__xss), undefined);
       assert.deepEqual(r.errores, []); sinFuga(r); await r.ctx.close();
     });
@@ -226,6 +231,10 @@ if (GRUPOS.includes("avisos")) {
     for (let i = 0; i < 40 && !r.avisos.length; i++) await p.waitForTimeout(250);
     assert.equal(r.avisos.length, 1, "debía salir 1 aviso"); avisoSinDatos(r.avisos[0]);
     assert.match(r.avisos[0].body, /cliente|cuenta/i);
+    // La cuenta nueva se creó solo con los datos básicos (las reglas no aceptan otros campos al crearla).
+    let nueva; await env.withSecurityRulesDisabled(async (c) => { nueva = (await getDocs(collection(c.firestore(), "usuarios"))).docs.map((x) => x.data()).find((u) => u.email === "nueva.persona@ejemplo.test"); });
+    assert.ok(nueva, "se creó su cuenta"); assert.equal(nueva.rol, "cliente");
+    assert.deepEqual(Object.keys(nueva).sort(), ["creado", "email", "nombre", "rol", "solicita", "telefono"]);
     sinFuga(r); await r.ctx.close();
   });
 

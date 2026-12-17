@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { test, before, after, beforeEach } from "node:test";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc, addDoc, collection } from "firebase/firestore";
+import { doc, getDoc, setDoc, updateDoc, addDoc, collection, writeBatch } from "firebase/firestore";
 import { JPG, PNG, WEBP, PDF, HTML, SVG, ROMPE, PDF_FALSO, JPG_FALSO } from "./fixtures.mjs";
 
 const ADMIN = { email: "jesusreynosoalfaro@gmail.com", email_verified: true };
@@ -35,10 +35,13 @@ const exp = (x = {}) => ({ data: JPG, mime: "image/jpeg", nombre: "ine.jpg", fec
 const MALOS = { HTML, SVG, ROMPE, PDF_FALSO, JPG_FALSO };
 
 // ---- Cargas válidas siguen funcionando ----
+// Como lo hace la app: el expediente y su estado en usuarios.docs van en un solo lote.
+const junto = (db, uid, k, v) => { const b = writeBatch(db); b.set(doc(db, "expedientes", uid, "archivos", k), v); b.update(doc(db, "usuarios", uid), { ["docs." + k]: v.estado }); return b.commit(); };
+
 for (const [n, d, m] of [["JPEG", JPG, "image/jpeg"], ["PNG", PNG, "image/png"], ["WebP", WEBP, "image/webp"], ["PDF", PDF, "application/pdf"]]) {
   test(`Cliente: comprobante ${n} válido se guarda`, () => assertSucceeds(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: d, mime: m }))));
-  test(`Cliente: expediente ${n} válido se guarda`, () => assertSucceeds(setDoc(doc(ctx("cli1"), "expedientes", "cli1", "archivos", "ine_f"), exp({ data: d, mime: m }))));
-  test(`Administrador: expediente ${n} válido se guarda`, () => assertSucceeds(setDoc(doc(adm(), "expedientes", "cli1", "archivos", "ine_r"), exp({ data: d, mime: m, estado: "aprobado", por: "adm" }))));
+  test(`Cliente: expediente ${n} válido se guarda`, () => assertSucceeds(junto(ctx("cli1"), "cli1", "ine_f", exp({ data: d, mime: m }))));
+  test(`Administrador: expediente ${n} válido se guarda`, () => assertSucceeds(junto(adm(), "cli1", "ine_r", exp({ data: d, mime: m, estado: "aprobado", por: "adm" }))));
   test(`Administrador: recibo de inversionista ${n} válido se guarda`, () => assertSucceeds(setDoc(doc(adm(), "recibos", "r" + n), { uid: "inv1", data: d, mime: m, fecha: "2026-12-01", monto: 1000 })));
 }
 test("Colaborador: comprobante de su préstamo se guarda", () => assertSucceeds(addDoc(collection(ctx("col1"), "comprobantes"), { pid: "pCli1", reg: "r1", fecha: "2026-12-01", monto: 500, data: JPG, mime: "image/jpeg", por: "col1" })));
@@ -49,10 +52,10 @@ test("Comprobante de ~900 KB válido se guarda", () => assertSucceeds(addDoc(col
 // ---- Cargas inválidas se rechazan (todos los roles y todas las entradas) ----
 for (const [n, d] of Object.entries(MALOS)) {
   test(`Cliente: comprobante ${n} se rechaza`, () => assertFails(addDoc(collection(ctx("cli1"), "comprobantes"), comp({ data: d, mime: n === "PDF_FALSO" ? "application/pdf" : "image/jpeg" }))));
-  test(`Cliente: expediente ${n} se rechaza`, () => assertFails(setDoc(doc(ctx("cli1"), "expedientes", "cli1", "archivos", "ine_f"), exp({ data: d }))));
+  test(`Cliente: expediente ${n} se rechaza`, () => assertFails(junto(ctx("cli1"), "cli1", "ine_f", exp({ data: d }))));
   test(`Colaborador: comprobante ${n} se rechaza`, () => assertFails(addDoc(collection(ctx("col1"), "comprobantes"), { pid: "pCli1", reg: "r1", fecha: "2026-12-01", monto: 500, data: d, mime: "image/jpeg", por: "col1" })));
   test(`Administrador: comprobante ${n} se rechaza`, () => assertFails(setDoc(doc(adm(), "comprobantes", "a" + n), comp({ data: d, por: "adm" }))));
-  test(`Administrador: expediente ${n} se rechaza`, () => assertFails(setDoc(doc(adm(), "expedientes", "cli1", "archivos", "otro"), exp({ data: d, por: "adm" }))));
+  test(`Administrador: expediente ${n} se rechaza`, () => assertFails(junto(adm(), "cli1", "otro", exp({ data: d, por: "adm" }))));
   test(`Administrador: recibo ${n} se rechaza`, () => assertFails(setDoc(doc(adm(), "recibos", "m" + n), { uid: "inv1", data: d, mime: "image/jpeg", fecha: "2026-12-01", monto: 1 })));
   test(`Formulario público (convenio): ${n} se rechaza`, () => assertFails(setDoc(doc(anon(), "solicitudes", "sol1", "docs", "ine_r"), { data: d })));
   test(`Vende tu auto: ${n} se rechaza`, () => assertFails(setDoc(doc(anon(), "ventas", "ven1", "fotos", "02"), { slot: "frente", i: 2, data: d })));
@@ -70,5 +73,5 @@ test("Administrador: lee un comprobante viejo inválido (la app lo bloquea al mo
 test("Administrador: rechaza un comprobante viejo inválido (cambia estado sin tocar el archivo)", () => assertSucceeds(updateDoc(doc(adm(), "comprobantes", "viejoMalo"), { estado: "rechazado", motivo: "Archivo no válido" })));
 test("Administrador: no puede cambiar el archivo de un comprobante", () => assertFails(updateDoc(doc(adm(), "comprobantes", "viejoMalo"), { data: JPG })));
 test("Administrador: borra un comprobante viejo inválido", async () => { const { deleteDoc } = await import("firebase/firestore"); await assertSucceeds(deleteDoc(doc(adm(), "comprobantes", "viejoMalo"))); });
-test("Cliente: reemplaza su expediente viejo inválido por una foto válida", () => assertSucceeds(setDoc(doc(ctx("cli1"), "expedientes", "cli1", "archivos", "domicilio"), exp())));
-test("Cliente: no puede reemplazarlo por otro inválido", () => assertFails(setDoc(doc(ctx("cli1"), "expedientes", "cli1", "archivos", "domicilio"), exp({ data: HTML }))));
+test("Cliente: reemplaza su expediente viejo inválido por una foto válida", () => assertSucceeds(junto(ctx("cli1"), "cli1", "domicilio", exp())));
+test("Cliente: no puede reemplazarlo por otro inválido", () => assertFails(junto(ctx("cli1"), "cli1", "domicilio", exp({ data: HTML }))));
