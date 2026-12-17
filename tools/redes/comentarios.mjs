@@ -2,6 +2,7 @@
 // Uso: node tools/redes/comentarios.mjs leer [slug]     -> muestra comentarios y respuestas en el log (no guarda nada)
 //      node tools/redes/comentarios.mjs responder       -> publica las respuestas pendientes de data/respuestas.json
 // data/respuestas.json: [{ "red": "ig"|"fb", "id": "<id del comentario>", "texto": "...", "respondido": null }]
+// Para quitar una respuesta ya publicada: agregar "borrar": true a su entrada (usa respuestaId).
 // Solo se agregan respuestas que el dueño aprobó.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -13,7 +14,7 @@ const leeJSON = (p, d) => existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : 
 async function graph(ruta, params = {}, metodo = 'GET') {
   const url = new URL(GRAPH + ruta);
   const opt = { method: metodo };
-  if (metodo === 'GET') Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+  if (metodo !== 'POST') Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
   else opt.body = new URLSearchParams(params);
   const j = await (await fetch(url, opt)).json();
   if (j.error) throw new Error(`Meta respondió: ${j.error.message} (código ${j.error.code})`);
@@ -126,9 +127,18 @@ async function responder() {
   const p = resolve(RAIZ, 'data/respuestas.json');
   const lista = leeJSON(p, []);
   const pend = lista.filter(x => !x.respondido);
-  if (!pend.length) { console.log('No hay respuestas pendientes.'); return; }
+  const quitar = lista.filter(x => x.borrar && x.respuestaId && !x.borrado);
+  if (!pend.length && !quitar.length) { console.log('No hay respuestas pendientes.'); return; }
   const { pagina } = await cuentas(token);
   let fallas = 0;
+  // Respuestas ya publicadas que el dueño pidió quitar ("borrar": true): se borran por su respuestaId.
+  for (const x of quitar) {
+    try {
+      await graph(`/${x.respuestaId}`, { access_token: x.red === 'ig' ? token : pagina.access_token }, 'DELETE');
+      x.borrado = new Date().toISOString();
+      console.log(`Borrada ${x.red} ${x.respuestaId}`);
+    } catch (e) { fallas++; console.log(`ERROR al borrar ${x.red} ${x.respuestaId}: ${e.message}`); }
+  }
   for (const x of pend) {
     try {
       const r = x.red === 'ig'
