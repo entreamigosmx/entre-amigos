@@ -15,6 +15,8 @@ import { PDF, HTML } from "./fixtures.mjs";
 
 const RAIZ = process.env.RAIZ || new URL("..", import.meta.url).pathname;
 const GRUPOS = (process.env.GRUPOS || "avisos,archivos,subidas").split(",");
+// ¿La app tiene la migración de expedientes prendida? (false en la reversión segura)
+const MIGRA = /const MIGRAR_EXPEDIENTES = true;/.test(readFileSync(new URL("../app.js", import.meta.url), "utf8"));
 // REGLAS permite probar una app con otras reglas (p. ej. la app anterior con las reglas nuevas, para el regreso).
 const REGLAS = process.env.REGLAS || join(RAIZ, "firestore.rules");
 const EXE = process.env.CHROMIUM || "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome";
@@ -161,6 +163,14 @@ if (GRUPOS.includes("archivos")) {
       const box = p.locator("#pdocs"); await box.getByText("Documentos").first().waitFor();
       const item = (t) => box.locator(".item").filter({ hasText: t });
       // Migración de documentos de antes de la cuenta: el nuevo se pasa; el que choca se conserva en los dos lados y se avisa.
+      if (!MIGRA) {
+        // Reversión segura (migración apagada): no se mueve ni se borra nada.
+        await p.waitForTimeout(3000);
+        assert.equal(await p.locator("[data-migr]").count(), 0);
+        assert.equal((await leer(`expedientes/p_pr1/archivos/ine_f`))?.mime, "application/pdf");
+        assert.equal((await leer(`expedientes/p_pr1/archivos/factura`))?.data, FOTO_JPG, "con la migración apagada el origen se queda");
+        assert.equal(await leer(`expedientes/${ids.cli}/archivos/factura`), null);
+      } else {
       await p.locator("[data-migr]").waitFor({ timeout: 15000 });
       assert.match(await p.locator("[data-migr]").innerText(), /1 no se pasaron.*ine_f.*sin borrar nada/s);
       assert.equal((await leer(`expedientes/p_pr1/archivos/ine_f`))?.mime, "application/pdf", "el origen en conflicto se conserva");
@@ -168,6 +178,7 @@ if (GRUPOS.includes("archivos")) {
       assert.equal(await leer(`expedientes/p_pr1/archivos/factura`), null, "el que sí se pasó ya no está en el origen");
       assert.equal((await leer(`expedientes/${ids.cli}/archivos/factura`))?.data, FOTO_JPG, "y quedó idéntico en la cuenta");
       assert.equal((await leer(`bitacora_migracion/pr1_ine_f_conflicto`))?.resultado, "conflicto");
+      }
       await item("INE (frente)").getByRole("button", { name: "Ver en grande" }).click();
       assert.ok(await p.locator(".viewer .vbody img").evaluate((i) => i.decode().then(() => i.naturalWidth)) > 0);
       await p.locator(".viewer").getByRole("button", { name: "Cerrar" }).click();
