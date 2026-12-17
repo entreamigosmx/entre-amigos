@@ -26,9 +26,19 @@ const db = getFirestore(app);
 // Administradores: también están en las reglas de Firestore (las reglas son las que mandan).
 const ADMINS = ["jesusreynosoalfaro@gmail.com"];
 const WA = "523333063319";
-// Aviso al celular del administrador (app gratuita ntfy, tema privado). Sin datos personales.
+// Aviso al celular del administrador (app ntfy). El canal NO es privado: quien conozca su nombre puede leerlo.
+// Por eso los avisos son SOLO textos fijos de este catálogo: nunca nombres, montos, teléfonos, empresas ni IDs.
+// avisar() solo acepta una clave del catálogo; no recibe texto libre.
 const AVISO = "https://ntfy.sh/entreamigos-avisos-7q4k9x2m";
-const avisar = (titulo, msg, click) => fetch(AVISO, { method: "POST", body: msg, headers: { Title: titulo, Click: click || "https://ventaentreamigos.com/cotiza/", Tags: "bell" } }).catch(() => {});
+const AVISOS = Object.freeze({
+  empresa: ["Empresa interesada en convenio", "Una empresa creó su cuenta desde Convenios. Revísalo en Personas.", "bell"],
+  colaborador: ["Nuevo colaborador por aprobar", "Alguien pidió acceso como colaborador. Revísalo en Personas.", "bell"],
+  cliente: ["Nuevo cliente registrado", "Se creó una cuenta de cliente nueva en la app.", "bell"],
+  alta: ["Préstamo por confirmar", "Una empresa cargó un préstamo para que lo confirmes. Revísalo en Empresas.", "bell"],
+  solicitud: ["Nueva solicitud de préstamo", "Un cliente con cuenta pidió un préstamo. Revísala en la app.", "bell"],
+  pago: ["Pago avisado", "Un cliente avisa que ya pagó. Revísalo en Avisos de la app.", "bell"],
+});
+const avisar = (clave) => { const a = AVISOS[clave]; if (!a) return; fetch(AVISO, { method: "POST", body: a[1], headers: { Title: a[0], Click: "https://ventaentreamigos.com/cotiza/", Tags: a[2] } }).catch(() => {}); };
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -147,8 +157,8 @@ async function ensureUser(u, nombre) {
   if (s.exists()) return s.data();
   const d = { nombre: nombre || PEND_NAME || u.displayName || (u.email || "").split("@")[0], email: (u.email || "").toLowerCase(), rol: ADMINS.includes((u.email || "").toLowerCase()) ? "admin" : "cliente", solicita: TIPO === "colaborador" ? "equipo" : TIPO === "empresa" ? "empresa" : "", telefono: PEND_TEL || PEND_TEL_Q || "", creado: new Date().toISOString() };
   await setDoc(ref, d);
-  if (d.rol !== "admin" && d.solicita === "empresa") avisar("Empresa interesada en convenio", (d.nombre || "Alguien") + " creó su cuenta desde Convenios para empresas. Revísalo en Personas.");
-  else if (d.rol !== "admin") avisar(d.solicita === "equipo" ? "Nuevo colaborador por aprobar" : "Nuevo cliente registrado", d.solicita === "equipo" ? "Alguien pidió acceso como colaborador. Revísalo en Personas." : "Se creó una cuenta de cliente nueva en la app.");
+  if (d.rol !== "admin" && d.solicita === "empresa") avisar("empresa");
+  else if (d.rol !== "admin") avisar(d.solicita === "equipo" ? "colaborador" : "cliente");
   return d;
 }
 
@@ -1450,7 +1460,7 @@ function altasHandlers(rerender) {
     try {
       if (isAdmin() && id) { await updateDoc(doc(db, "altas", id), d); ALTA_ED = ""; rerender(); }
       else if (isAdmin()) { await confirmarAlta({ ...d, empresa: f.dataset.altae }); f.reset(); }
-      else { await addDoc(collection(db, "altas"), { ...d, empresa: USER.empresa, empresaNombre: MIEMP?.nombre || "", por: ME.uid, estado: "pendiente", fecha: new Date().toISOString() }); f.reset(); avisar("Préstamo por confirmar", `${USER.nombre || "La administradora"} cargó a ${d.nombre} (${mxn(d.monto)}, ${d.pagados ? "sigue el pago " + (d.pagados + 1) : "empieza en el pago 1"}).`); }
+      else { await addDoc(collection(db, "altas"), { ...d, empresa: USER.empresa, empresaNombre: MIEMP?.nombre || "", por: ME.uid, estado: "pendiente", fecha: new Date().toISOString() }); f.reset(); avisar("alta"); }
     } catch (er) { const err = f.querySelector(".err"); err.hidden = false; err.textContent = "No se pudo guardar. Revisa tu conexión."; }
   }));
 }
@@ -2782,7 +2792,7 @@ function solicitudForm() {
     $("s-err").hidden = true;
     const gar = g === "aval" ? "Sin garantía (con aval)" : g === "sin" ? "No tengo garantía" : GARANTIAS[g] + ($("s-desc").value.trim() ? ": " + $("s-desc").value.trim() : "") + " (valor " + mxn(num($("s-val").value)) + ")";
     const msg = `Hola, quiero solicitar ${PRES.length ? "otro " : "un "}préstamo.\n\nNombre: ${USER.nombre || ""}\nCorreo: ${ME.email || ""}${USER.telefono ? "\nWhatsApp: " + USER.telefono : ""}\nMonto: ${mxn(m)}\nPlazo: ${n} ${$("s-uni").value}\nPagos: ${$("s-uni").value === "semanas" ? "semanales" : "mensuales"}\nGarantía: ${gar}${$("s-nota").value.trim() ? "\nComentarios: " + $("s-nota").value.trim() : ""}`;
-    avisar("Nueva solicitud de préstamo", `${mxn(m)} a ${n} ${$("s-uni").value} (cliente con cuenta). Ábrela en la app.`);
+    avisar("solicitud");
     addDoc(collection(db, "solicitudes"), { nombre: (USER.nombre || "").slice(0, 80), telefono: USER.telefono || "", monto: m, plazo: n, unidad: $("s-uni").value, garantia: g, desc: $("s-desc").value.trim().slice(0, 200), valor: g === "aval" || g === "sin" ? 0 : num($("s-val").value), nota: $("s-nota").value.trim().slice(0, 300), fecha: new Date().toISOString(), origen: "cliente", uid: ME.uid, email: (ME.email || "").toLowerCase(), estado: "nueva" }).catch(() => {});
     window.open("https://wa.me/" + WA + "?text=" + encodeURIComponent(msg), "_blank", "noopener");
   };
@@ -2882,8 +2892,7 @@ function bindAvisos() {
       const d = { pid: f.dataset.avf, por: ME.uid, estado: "por revisar", monto: m, fecha: fe, nota: f.querySelector("[name=n]").value.trim().slice(0, 200), data, mime, creado: new Date().toISOString() };
       const t = f.querySelector("[name=t]"); if (t && t.value === "capital") d.tipo = "capital";
       await addDoc(collection(db, "comprobantes"), d);
-      const pp = PRES.find((x) => x.id === d.pid);
-      avisar("Pago avisado", `${USER.nombre || "Un cliente"} avisa que pagó ${mxn2(m)}${pp ? " (préstamo de " + mxn(pp.monto) + ")" : ""}. Toca para revisarlo.`, "https://ventaentreamigos.com/cotiza/?p=" + d.pid);
+      avisar("pago");
       AVFORM = ""; vMis();
     } catch (x) { btn.disabled = false; er.className = "err"; er.textContent = x.message || "No se pudo enviar. Intenta de nuevo."; }
   }));
