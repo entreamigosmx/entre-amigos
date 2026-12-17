@@ -2625,7 +2625,7 @@ function fichaHTML(p) {
 }
 const MIGR = {};
 // Interruptor de la migración de expedientes (reversión segura: false = no mueve ni borra nada; los documentos se quedan donde están).
-const MIGRAR_EXPEDIENTES = true;
+const MIGRAR_EXPEDIENTES = false;
 function fichaBind(p) {
   const P = $("panel");
   P.querySelector("[data-back]").onclick = () => { OPEN = ""; FX = ""; EDIT = ""; PEDIT = ""; RECH = ""; REPARTO = null; vPrestamos(); };
