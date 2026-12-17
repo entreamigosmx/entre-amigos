@@ -2614,6 +2614,8 @@ function fichaHTML(p) {
   </div>`;
 }
 const MIGR = {};
+// Interruptor de la migración de expedientes (reversión segura: false = no mueve ni borra nada; los documentos se quedan donde están).
+const MIGRAR_EXPEDIENTES = true;
 function fichaBind(p) {
   const P = $("panel");
   P.querySelector("[data-back]").onclick = () => { OPEN = ""; FX = ""; EDIT = ""; PEDIT = ""; RECH = ""; REPARTO = null; vPrestamos(); };
@@ -2679,7 +2681,7 @@ function fichaBind(p) {
   if (ds) { ds.ontoggle = () => { if (ds.open) { DOCS_OPEN = dk; loadDocs(); } else if (DOCS_OPEN === dk) DOCS_OPEN = ""; }; if (ds.open) loadDocs(); }
   // Documentos subidos antes de que el cliente tuviera cuenta: pasarlos a su cuenta (ver expedientes.js).
   // Nunca borra un documento si en la cuenta hay otro diferente: conserva los dos, lo registra y lo avisa aquí.
-  if (p.clienteUid && !MIGR[p.id]) {
+  if (MIGRAR_EXPEDIENTES && p.clienteUid && !MIGR[p.id]) {
     MIGR[p.id] = 1;
     migrarExpediente({ collection, doc, getDocs, getDoc, setDoc, deleteDoc, updateDoc }, db, p.id, p.clienteUid).then((r) => {
       const malos = [...r.conflicto, ...r.bloqueado, ...r.error];
