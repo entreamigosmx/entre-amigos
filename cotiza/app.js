@@ -7,7 +7,8 @@ import {
   getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, onSnapshot, arrayUnion, deleteField, getDocs,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { num, mxn, mxn2, GARANTIAS, GN, corridaMensual, corridaSemanal, factorGarantia, fechaPago, fcorta, avance, avanceInteres, vencido, desglosePagos, estadoCuenta, liquidacion, pagosInversion } from "./calc.js?v=14";
-import { safeData, verDoc, fileToData, miniaturaHTML } from "./archivos.js?v=1";
+import { safeData, verDoc, fileToData, miniaturaHTML } from "./archivos.js?v=2";
+import { migrarExpediente } from "./expedientes.js?v=1";
 
 const CONF = {
   apiKey: "AIzaSyDrp5lK7COul0RaI4nvN1vOx5sQ5tSJIW8",
@@ -1290,7 +1291,7 @@ function vOfrecidos() {
 }
 
 /* ---------- Reglas de seguridad: se publican desde la app con un toque ---------- */
-const RULES_V = 6; // subir este número cada vez que cambie firestore.rules
+const RULES_V = 7; // subir este número cada vez que cambie firestore.rules
 let RULES_CUR = null;
 async function publicarReglas(btn, out) {
   const say = (t, ok) => { out.textContent = t; out.className = ok ? "ok" : "err"; out.hidden = false; };
@@ -2676,19 +2677,19 @@ function fichaBind(p) {
   const dk = docKey(p), ds = P.querySelector("[data-docsec]");
   const loadDocs = () => docsCard($("pdocs"), dk, true, { extra: true, who: { nombre: p.cliente, telefono: p.telefono } });
   if (ds) { ds.ontoggle = () => { if (ds.open) { DOCS_OPEN = dk; loadDocs(); } else if (DOCS_OPEN === dk) DOCS_OPEN = ""; }; if (ds.open) loadDocs(); }
-  // Documentos subidos antes de que el cliente tuviera cuenta: pasarlos a su cuenta.
+  // Documentos subidos antes de que el cliente tuviera cuenta: pasarlos a su cuenta (ver expedientes.js).
+  // Nunca borra un documento si en la cuenta hay otro diferente: conserva los dos, lo registra y lo avisa aquí.
   if (p.clienteUid && !MIGR[p.id]) {
     MIGR[p.id] = 1;
-    getDocs(collection(db, "expedientes", "p_" + p.id, "archivos")).then(async (sn) => {
-      // Uno por uno: si un archivo viejo no es válido, se queda donde está (no se borra) y se siguen pasando los demás.
-      for (const d of sn.docs) {
-        try {
-          const ya = await getDoc(doc(db, "expedientes", p.clienteUid, "archivos", d.id));
-          if (!ya.exists()) { await setDoc(doc(db, "expedientes", p.clienteUid, "archivos", d.id), d.data()); updateDoc(doc(db, "usuarios", p.clienteUid), { ["docs." + d.id]: d.data().estado }).catch(() => {}); }
-          await deleteDoc(d.ref);
-        } catch (e) {}
-      }
-    }).catch(() => {});
+    migrarExpediente({ collection, doc, getDocs, getDoc, setDoc, deleteDoc, updateDoc }, db, p.id, p.clienteUid).then((r) => {
+      const malos = [...r.conflicto, ...r.bloqueado, ...r.error];
+      if (!malos.length) return;
+      console.error("Migración de expediente con pendientes", p.id, r);
+      const box = $("panel").querySelector("[data-docsec]"); if (!box || OPEN !== p.id) return;
+      const t = document.createElement("div"); t.className = "card notice"; t.setAttribute("role", "alert"); t.dataset.migr = "1";
+      t.textContent = `Documentos de antes de que el cliente tuviera cuenta: ${malos.length} no se pasaron a su cuenta (${[...new Set(malos.map((x) => x.tipo))].join(", ")}). Se conservaron sin borrar nada. ${r.conflicto.length ? "En su cuenta ya hay otro documento del mismo tipo: revisa cuál vale. " : ""}${r.bloqueado.length ? "Hay archivos no válidos: pide que los suban otra vez. " : ""}${r.error.length ? "Hubo un error: vuelve a abrir la ficha." : ""}`;
+      box.parentNode.insertBefore(t, box);
+    });
   }
 }
 // Muestra exactamente lo que ve el cliente en su app.
@@ -3238,10 +3239,10 @@ function docsCard(box, uid, admin, opts = {}) {
       <div class="list">${Object.entries(DOCS).map(([k, t]) => {
         const f = FILES[k], na = f && f.estado === "noaplica", bloq = f && !na && !safeData(f.data);
         const st = f ? (na ? ["No aplica", ""] : bloq ? ["Bloqueado", "no"] : DEST[f.estado] || DEST.pendiente) : null;
-        const puedeSubir = admin || !f || bloq || (f.estado !== "aprobado" && !na);
+        const puedeSubir = admin || !f || f.estado === "pendiente" || f.estado === "rechazado"; // aprobado o "no aplica": el cliente no lo sustituye (reglas)
         return `<div class="item"><div class="item-top"><b>${t}</b>${st ? `<span class="pill ${st[1]}">${st[0]}</span>` : `<span class="pill">Falta</span>`}</div>
           ${f && !na ? `<div class="item-mid">Subido el ${fcorta(new Date(f.fecha))}${f.fechaDoc ? " · Fecha del comprobante: " + fcorta(new Date(f.fechaDoc + "T12:00:00")) : ""}${viejo(f.fechaDoc) ? ` <span class="pill warn">Más de 3 meses</span>` : ""}</div>` : ""}
-          ${bloq ? `<div class="item-mid" data-bloq="${k}">${admin ? "Este archivo no es una foto ni un PDF válido y no se abre por seguridad. Bórralo o pide que lo suban otra vez." : "Este archivo no se pudo abrir. Súbelo otra vez, por favor."}</div>` : ""}
+          ${bloq ? `<div class="item-mid" data-bloq="${k}">${admin ? "Este archivo no es una foto ni un PDF válido y no se abre por seguridad. Pide que lo suban otra vez (queda guardado hasta que lo reemplacen)." : puedeSubir ? "Este archivo no se pudo abrir. Súbelo otra vez, por favor." : "Este archivo no se pudo abrir. Avísanos para que lo puedas subir otra vez."}</div>` : ""}
           ${f && f.nota ? `<div class="item-mid"><b>${f.estado === "rechazado" ? "Motivo" : "Nota"}:</b> ${esc(f.nota)}</div>` : ""}
           ${k === "domicilio" && puedeSubir && !(admin && f) ? `<label>Fecha que aparece en el comprobante${admin ? " (opcional)" : ""}<input type="date" data-fd="${k}" max="${today()}"></label>` : ""}
           <div class="item-bot">
@@ -3250,6 +3251,7 @@ function docsCard(box, uid, admin, opts = {}) {
             ${admin && f && !na && !bloq && f.estado !== "aprobado" ? `<button class="btn sm primary" type="button" data-ap="${k}">Aprobar</button>` : ""}
             ${admin && f && !na && !bloq ? `<button class="link" type="button" data-dec="${k}">${OPENF === k ? "Cerrar" : "Aprobar con nota o rechazar"}</button>` : ""}
             ${admin && !f ? `<button class="link" type="button" data-na="${k}">No aplica</button>` : ""}
+            ${admin && bloq && f.estado !== "rechazado" ? `<button class="btn sm" type="button" data-reabre="${k}">Pedir que lo suba otra vez</button>` : ""}
             ${admin && f ? `<button class="link del" type="button" data-rm="${k}">${na ? "Quitar \"no aplica\"" : "Borrar"}</button>` : ""}
           </div>
           ${admin && OPENF === k ? `<form class="edit" data-decf="${k}" novalidate style="margin-top:6px"><label>Nota o motivo (lo verá el cliente)<input name="nota" value="${esc(f.nota || "")}" placeholder="${k === "domicilio" ? "Ej. Aceptado aunque tiene 4 meses / No es a su nombre" : "Ej. Se ve borroso, súbelo otra vez"}"></label>
@@ -3276,6 +3278,7 @@ function docsCard(box, uid, admin, opts = {}) {
       notice(u.nombre || "", u.telefono, ok ? `Hola ${u.nombre || ""}, ya revisamos tu ${DOCS[k]} y quedó aprobado.${nota ? " " + nota + "." : ""} Gracias.\n\nEntre Amigos` : `Hola ${u.nombre || ""}, revisamos tu ${DOCS[k]} y necesitamos que lo subas de nuevo.${nota ? "\nMotivo: " + nota : ""}\n\nPuedes hacerlo aquí:\n${PORTAL()}\n\nEntre Amigos`, ok ? "Documento aprobado" : "Documento rechazado", u.email);
     };
     box.querySelectorAll("[data-ap]").forEach((b) => (b.onclick = () => setEst(b.dataset.ap, "aprobado", "").then((r) => r && avisaDoc(b.dataset.ap, true, ""))));
+    box.querySelectorAll("[data-reabre]").forEach((b) => (b.onclick = () => setEst(b.dataset.reabre, "rechazado", "El archivo no se pudo abrir. Súbelo otra vez, por favor.").then((r) => r && avisaDoc(b.dataset.reabre, false, "El archivo no se pudo abrir"))));
     box.querySelectorAll("[data-dec]").forEach((b) => (b.onclick = () => { OPENF = OPENF === b.dataset.dec ? "" : b.dataset.dec; render(); }));
     box.querySelectorAll("form[data-decf]").forEach((f) => f.querySelectorAll("button[data-d]").forEach((btn) => (btn.onclick = (e) => {
       e.preventDefault(); const k = f.dataset.decf, nota = f.querySelector("[name=nota]").value.trim(), d = btn.dataset.d;

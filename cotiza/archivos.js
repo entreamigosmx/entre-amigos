@@ -6,19 +6,25 @@
 
 // Firma real: JPEG FFD8FF (/9j/), PNG 89504E470D0A1A0A (iVBORw0KGgo), WebP RIFF....WEBP, PDF %PDF- (JVBERi0).
 export const DATA_OK = /^data:(image\/jpeg;base64,\/9j\/|image\/png;base64,iVBORw0KGgo|image\/webp;base64,UklGR[A-Za-z0-9+/]{6}XRUJQ|application\/pdf;base64,JVBERi0)[A-Za-z0-9+/]*=*$/;
-export const safeData = (d) => (typeof d === "string" && DATA_OK.test(d) ? d : "");
+// Base64 bien formado: solo letras, números, + y /, largo múltiplo de 4 y a lo más dos "=" al final.
+// Un archivo con Base64 roto (cortado, con caracteres de más o "=" en medio) se bloquea igual que uno malicioso.
+export const b64Ok = (d) => { const i = typeof d === "string" ? d.indexOf(",") : -1, b = i >= 0 ? d.slice(i + 1) : ""; return b.length > 0 && b.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(b); };
+export const safeData = (d) => (typeof d === "string" && DATA_OK.test(d) && b64Ok(d) ? d : "");
 export const tipoDe = (d) => { const s = safeData(d); return s ? s.slice(5, s.indexOf(";")) : ""; };
 export const esPdf = (d) => tipoDe(d) === "application/pdf";
 const escA = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // URL temporal (blob:) de un archivo válido. El tipo sale del contenido validado, nunca del archivo.
-const BLOBS = {};
+// Se guarda por el contenido COMPLETO (no por largo y final), así dos archivos distintos nunca comparten URL.
+// Si el contenido no se puede decodificar, devuelve "" (quien llama muestra "archivo bloqueado").
+const BLOBS = new Map();
 export function blobUrl(dataUrl) {
-  const d = safeData(dataUrl); if (!d) return "about:blank";
-  const k = d.length + d.slice(-40); if (BLOBS[k]) return BLOBS[k];
-  const b64 = d.slice(d.indexOf(",") + 1), bin = atob(b64), arr = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-  return (BLOBS[k] = URL.createObjectURL(new Blob([arr], { type: tipoDe(d) })));
+  const d = safeData(dataUrl); if (!d) return "";
+  if (BLOBS.has(d)) return BLOBS.get(d);
+  let arr;
+  try { const bin = atob(d.slice(d.indexOf(",") + 1)); arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i); }
+  catch (e) { return ""; }
+  const u = URL.createObjectURL(new Blob([arr], { type: tipoDe(d) })); BLOBS.set(d, u); return u;
 }
 
 // Aviso corto cuando un archivo guardado no es válido (no rompe la pantalla).
@@ -31,8 +37,10 @@ export function avisoBloqueado(doc = document) {
 // Visor a pantalla completa (se puede hacer zoom con los dedos). Decide por el contenido real, no por f.mime.
 export function verDoc(f, titulo, doc = document) {
   if (!f || !safeData(f.data)) { if (f && f.data) avisoBloqueado(doc); return null; }
-  const pdf = esPdf(f.data), ov = doc.createElement("div"); ov.className = "viewer";
-  ov.innerHTML = `<div class="vbar"><b>${escA(titulo || "Documento")}</b><span>${pdf ? `<a class="btn sm" data-abrir-pdf href="${escA(blobUrl(f.data))}" target="_blank" rel="noopener noreferrer">Abrir PDF</a> ` : ""}<button class="btn sm primary" type="button">Cerrar</button></span></div>
+  const pdf = esPdf(f.data), url = pdf ? blobUrl(f.data) : "";
+  if (pdf && !url) { avisoBloqueado(doc); return null; } // PDF que no se pudo decodificar: bloqueado, sin romper la pantalla
+  const ov = doc.createElement("div"); ov.className = "viewer";
+  ov.innerHTML = `<div class="vbar"><b>${escA(titulo || "Documento")}</b><span>${pdf ? `<a class="btn sm" data-abrir-pdf href="${escA(url)}" target="_blank" rel="noopener noreferrer">Abrir PDF</a> ` : ""}<button class="btn sm primary" type="button">Cerrar</button></span></div>
     <div class="vbody">${pdf ? `<p class="muted" style="padding:16px">Es un PDF. Tócalo en "Abrir PDF" para verlo.</p>` : `<img src="${escA(safeData(f.data))}" alt="${escA(titulo || "")}">`}</div>`;
   ov.querySelector("button").onclick = () => ov.remove();
   doc.body.appendChild(ov);

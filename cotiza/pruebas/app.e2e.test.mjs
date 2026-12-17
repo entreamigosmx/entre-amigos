@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, devices } from "playwright";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
-import { doc, setDoc, getDoc, getDocs, collection } from "firebase/firestore";
+import { doc, updateDoc, setDoc, getDoc, getDocs, collection } from "firebase/firestore";
 import { iniciar, cuenta, PROYECTO } from "./e2e/servidor.mjs";
 import { PDF, HTML } from "./fixtures.mjs";
 
@@ -59,6 +59,9 @@ async function sembrar({ conCuentaCliente = true } = {}) {
     await setDoc(doc(db, "expedientes", ids.cli, "archivos", "constancia"), { ...base, data: PDF, mime: "application/pdf", estado: "pendiente" });
     // Archivo VIEJO no válido, guardado antes de la protección (y ya aprobado en su momento).
     await setDoc(doc(db, "expedientes", ids.cli, "archivos", "domicilio"), { ...base, data: HTML, mime: "image/jpeg", estado: "aprobado", fechaDoc: "2026-10-15" });
+    // Documentos subidos antes de que tuviera cuenta (expedientes/p_pr1): uno nuevo y uno que choca con su INE actual.
+    await setDoc(doc(db, "expedientes", "p_pr1", "archivos", "factura"), { ...base, por: ids.adm, data: FOTO_JPG, mime: "image/jpeg", estado: "aprobado" });
+    await setDoc(doc(db, "expedientes", "p_pr1", "archivos", "ine_f"), { ...base, por: ids.adm, data: PDF, mime: "application/pdf", estado: "aprobado" });
   });
 }
 // FOTOS=/carpeta guarda capturas de pantalla de cada paso (para revisarlas a ojo).
@@ -102,7 +105,7 @@ const avisoSinDatos = (a) => {
 // ------------------------------- ARCHIVOS Y VISOR (#45) -------------------------------
 if (GRUPOS.includes("archivos")) {
   for (const perfil of ["iPhone 14", "iPad Pro 11"]) {
-    test(`${perfil} · cliente de prueba: foto y PDF válidos abren; el archivo viejo bloqueado no rompe nada y se puede reemplazar`, async () => {
+    test(`${perfil} · cliente de prueba: foto y PDF válidos abren; el archivo viejo bloqueado no rompe nada; aprobado no se sustituye hasta reabrirlo`, async () => {
       await sembrar(); const r = await abrir(perfil); await entrar(r, CLI.email); const p = r.p;
       const box = p.locator("#docs-box"); await box.getByText("Mis documentos").waitFor();
       const item = (t) => box.locator(".item").filter({ hasText: t });
@@ -129,6 +132,12 @@ if (GRUPOS.includes("archivos")) {
       await foto(p, `${perfil.split(" ")[0]}-cliente-3-bloqueado`);
       assert.equal(await p.locator(".viewer").count(), 0);
       assert.equal(await p.evaluate(() => window.__xss), undefined);
+      // Estaba aprobado: el cliente NO lo puede sustituir hasta que el administrador lo reabra.
+      assert.equal(await dom.locator("input[data-up]").count(), 0, "no debe poder sustituir un documento aprobado");
+      assert.match(await dom.innerText(), /Avísanos/);
+      // El administrador lo reabre (rechazado con motivo): en la app del cliente aparece para subirlo otra vez.
+      await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), "expedientes", ids.cli, "archivos", "domicilio"), { estado: "rechazado", nota: "El archivo no se pudo abrir" }));
+      await dom.locator("input[data-up]").waitFor({ state: "attached", timeout: 15000 });
       // El cliente lo reemplaza con una foto válida (se guarda como JPEG y queda "En revisión")
       await dom.locator("input[data-fd]").fill("2026-12-01");
       await dom.locator("input[data-up]").setInputFiles(join(TMP, "foto.png"));
@@ -136,19 +145,29 @@ if (GRUPOS.includes("archivos")) {
       const guardado = await esperarDoc(`expedientes/${ids.cli}/archivos/domicilio`, (d) => d.estado === "pendiente");
       await foto(p, `${perfil.split(" ")[0]}-cliente-4-reemplazado`);
       assert.equal(guardado.estado, "pendiente"); assert.equal(guardado.mime, "image/jpeg"); assert.match(guardado.data, /^data:image\/jpeg;base64,\/9j\//);
+      // Estado sincronizado en su cuenta (lo que cuenta la app del administrador)
+      assert.equal((await esperarDoc(`usuarios/${ids.cli}`, (u) => u.docs && u.docs.domicilio === "pendiente"))?.docs?.domicilio, "pendiente");
       // Y la otra página de la app sigue funcionando: la INE de reverso también se sube.
       await item("INE (reverso)").locator("input[data-up]").setInputFiles(join(TMP, "foto.png"));
       await item("INE (reverso)").getByText("En revisión").waitFor({ timeout: 15000 });
       assert.deepEqual(r.errores, []); sinFuga(r); await r.ctx.close();
     });
 
-    test(`${perfil} · administrador de prueba: revisa la foto y el PDF; el archivo viejo bloqueado solo se puede borrar`, async () => {
+    test(`${perfil} · administrador de prueba: revisa la foto y el PDF; el archivo viejo bloqueado se reabre sin perderse y se puede borrar`, async () => {
       await sembrar(); const r = await abrir(perfil); await entrar(r, ADMIN); const p = r.p;
       await p.locator('#tabs [data-t="prestamos"]').click();
       await p.locator('[data-open="pr1"]').first().click();
       await p.locator("details[data-docsec] > summary").click();
       const box = p.locator("#pdocs"); await box.getByText("Documentos").first().waitFor();
       const item = (t) => box.locator(".item").filter({ hasText: t });
+      // Migración de documentos de antes de la cuenta: el nuevo se pasa; el que choca se conserva en los dos lados y se avisa.
+      await p.locator("[data-migr]").waitFor({ timeout: 15000 });
+      assert.match(await p.locator("[data-migr]").innerText(), /1 no se pasaron.*ine_f.*sin borrar nada/s);
+      assert.equal((await leer(`expedientes/p_pr1/archivos/ine_f`))?.mime, "application/pdf", "el origen en conflicto se conserva");
+      assert.equal((await leer(`expedientes/${ids.cli}/archivos/ine_f`))?.mime, "image/jpeg", "el destino no se toca");
+      assert.equal(await leer(`expedientes/p_pr1/archivos/factura`), null, "el que sí se pasó ya no está en el origen");
+      assert.equal((await leer(`expedientes/${ids.cli}/archivos/factura`))?.data, FOTO_JPG, "y quedó idéntico en la cuenta");
+      assert.equal((await leer(`bitacora_migracion/pr1_ine_f_conflicto`))?.resultado, "conflicto");
       await item("INE (frente)").getByRole("button", { name: "Ver en grande" }).click();
       assert.ok(await p.locator(".viewer .vbody img").evaluate((i) => i.decode().then(() => i.naturalWidth)) > 0);
       await p.locator(".viewer").getByRole("button", { name: "Cerrar" }).click();
@@ -168,6 +187,12 @@ if (GRUPOS.includes("archivos")) {
       await dom.getByRole("button", { name: "Ver en grande" }).click();
       await p.locator("[data-bloqueado]").first().waitFor();
       assert.equal(await p.locator(".viewer").count(), 0);
+      // Reabrir: pide que lo suban otra vez; el archivo se conserva (no se borra) y queda rechazado con motivo.
+      await dom.getByRole("button", { name: "Pedir que lo suba otra vez" }).click();
+      const reab = await esperarDoc(`expedientes/${ids.cli}/archivos/domicilio`, (d) => d.estado === "rechazado");
+      assert.equal(reab.estado, "rechazado"); assert.equal(reab.data, HTML, "el archivo bloqueado se conserva");
+      await p.locator(".notice").filter({ hasText: /Documento rechazado|necesitamos/ }).first().waitFor({ timeout: 5000 }).catch(() => {});
+      await p.keyboard.press("Escape").catch(() => {});
       await dom.getByRole("button", { name: "Borrar" }).click();
       await dom.getByRole("button", { name: "Toca otra vez para borrarlo" }).click();
       await box.locator(".item").filter({ hasText: "Comprobante de domicilio" }).getByText("Falta").waitFor();

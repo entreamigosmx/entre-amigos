@@ -9,7 +9,7 @@ import { readFile } from "node:fs/promises";
 import { join, dirname, extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, devices } from "playwright";
-import { PDF, INVALIDOS } from "./fixtures.mjs";
+import { PDF, INVALIDOS, CORRUPTOS, PDF_A, PDF_B } from "./fixtures.mjs";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 const TIPOS = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css" };
@@ -92,7 +92,7 @@ for (const perfil of Object.keys(PERFILES)) {
           return { ov: ov === null, aviso: !!document.querySelector("[data-bloqueado]"), blob: window.A.blobUrl(data),
             xss: window.__xss === undefined, visores: document.querySelectorAll(".viewer").length };
         }, { data, mime });
-        assert.deepEqual(r, { ov: true, aviso: true, blob: "about:blank", xss: true, visores: 0 }, `${nombre} ${mime}`);
+        assert.deepEqual(r, { ov: true, aviso: true, blob: "", xss: true, visores: 0 }, `${nombre} ${mime}`);
       }
     }
     // Después de los bloqueos, un archivo válido se sigue abriendo y el título con etiquetas sale como texto.
@@ -143,6 +143,39 @@ for (const perfil of Object.keys(PERFILES)) {
     for (const k of ["svg", "pdfFalso", "pdfPesado", "html", "fotoRota"]) assert.equal(r[k].ok, false, k);
     assert.match(r.svg.msg, /foto o un PDF/); assert.match(r.pdfFalso.msg, /no parece un PDF/); assert.match(r.pdfPesado.msg, /650 KB/);
     assert.equal(r.xss, true);
+    assert.deepEqual(errores, []); await ctx.close();
+  });
+  test(`${perfil}: dos PDF distintos con el mismo largo y el mismo final abren cada uno su propio contenido`, async () => {
+    const { p, ctx, errores } = await pagina(perfil);
+    const r = await p.evaluate(async ({ a, b }) => {
+      const abrir = async (d) => { const ov = window.A.verDoc({ data: d, mime: "application/pdf" }, "PDF"); const h = ov.querySelector("a[data-abrir-pdf]").href; ov.remove(); return { h, txt: await (await fetch(h)).text() }; };
+      const ra = await abrir(a), rb = await abrir(b), ra2 = await abrir(a);
+      return { llaveViejaIgual: a.length + a.slice(-40) === b.length + b.slice(-40), distintas: ra.h !== rb.h, mismaParaA: ra.h === ra2.h,
+        a: ra.txt.includes("CONTENIDO-A") && !ra.txt.includes("CONTENIDO-B"), b: rb.txt.includes("CONTENIDO-B") && !rb.txt.includes("CONTENIDO-A"),
+        exactoA: ra.txt === atob(a.split(",")[1]), exactoB: rb.txt === atob(b.split(",")[1]) };
+    }, { a: PDF_A, b: PDF_B });
+    assert.deepEqual(r, { llaveViejaIgual: true, distintas: true, mismaParaA: true, a: true, b: true, exactoA: true, exactoB: true });
+    assert.deepEqual(errores, []); await ctx.close();
+  });
+
+  test(`${perfil}: archivo con Base64 roto queda bloqueado sin romper la pantalla`, async () => {
+    const { p, ctx, errores } = await pagina(perfil);
+    const r = await p.evaluate(async (corruptos) => {
+      const out = {};
+      for (const [k, d] of Object.entries(corruptos)) {
+        let error = "";
+        try {
+          const ov = window.A.verDoc({ data: d, mime: d.startsWith("data:application/pdf") ? "application/pdf" : "image/jpeg" }, "x");
+          const g = document.getElementById("galeria"); g.innerHTML = window.A.miniaturaHTML(d, "x");
+          out[k] = { valido: !!window.A.safeData(d), visor: ov === null, aviso: !!document.querySelector("[data-bloqueado]"), blob: window.A.blobUrl(d), mini: !!g.querySelector("[data-bloqueado]") };
+        } catch (e) { error = String(e); }
+        if (error) out[k] = { error };
+      }
+      const ov = window.A.verDoc({ data: window.FOTOS.jpeg, mime: "image/jpeg" }, "despues"); await ov.querySelector("img").decode();
+      out.sigueFuncionando = !!ov; ov.remove(); return out;
+    }, CORRUPTOS);
+    for (const k of Object.keys(CORRUPTOS)) assert.deepEqual(r[k], { valido: false, visor: true, aviso: true, blob: "", mini: true }, k);
+    assert.equal(r.sigueFuncionando, true);
     assert.deepEqual(errores, []); await ctx.close();
   });
 }
