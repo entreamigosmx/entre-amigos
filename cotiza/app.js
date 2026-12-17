@@ -29,7 +29,6 @@ const WA = "523333063319";
 // Aviso al celular del administrador (app ntfy). El canal NO es privado: quien conozca su nombre puede leerlo.
 // Por eso los avisos son SOLO textos fijos de este catálogo: nunca nombres, montos, teléfonos, empresas ni IDs.
 // avisar() solo acepta una clave del catálogo; no recibe texto libre.
-const AVISO = "https://ntfy.sh/entreamigos-avisos-7q4k9x2m";
 const AVISOS = Object.freeze({
   empresa: ["Empresa interesada en convenio", "Una empresa creó su cuenta desde Convenios. Revísalo en Personas.", "bell"],
   colaborador: ["Nuevo colaborador por aprobar", "Alguien pidió acceso como colaborador. Revísalo en Personas.", "bell"],
@@ -38,7 +37,8 @@ const AVISOS = Object.freeze({
   solicitud: ["Nueva solicitud de préstamo", "Un cliente con cuenta pidió un préstamo. Revísala en la app.", "bell"],
   pago: ["Pago avisado", "Un cliente avisa que ya pagó. Revísalo en Avisos de la app.", "bell"],
 });
-const avisar = (clave) => { const a = AVISOS[clave]; if (!a) return; fetch(AVISO, { method: "POST", body: a[1], headers: { Title: a[0], Click: "https://ventaentreamigos.com/cotiza/", Tags: a[2] } }).catch(() => {}); };
+// Reversión segura del #44: avisos apagados. avisar() no manda nada (ni texto fijo ni datos).
+const avisar = (clave) => {};
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

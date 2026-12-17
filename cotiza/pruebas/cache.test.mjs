@@ -29,7 +29,7 @@ for (const [pagina, script, ref] of PARES) {
     if (leer(script) !== antes) assert.notEqual(vAhora, vAntes, `${script} cambió pero ${pagina} sigue con ?v=${vAhora}`);
   });
 }
-// prestamos.html lleva su aviso dentro de la misma página: el navegador la vuelve a pedir (Pages la guarda 10 min).
-test("prestamos.html: el aviso va dentro de la página (no depende de un script en caché)", () => {
-  for (const p of ["prestamos.html", "propuesta/prestamos.html"]) assert.ok(leer(p).includes('fetch("https://ntfy.sh/'), p);
+// prestamos.html no carga script aparte: la página se vuelve a pedir (Pages la guarda 10 min) y ya no avisa.
+test("prestamos.html: sin aviso (reversión segura del #44)", () => {
+  for (const p of ["prestamos.html", "propuesta/prestamos.html"]) assert.ok(!leer(p).includes("ntfy.sh"), p);
 });
