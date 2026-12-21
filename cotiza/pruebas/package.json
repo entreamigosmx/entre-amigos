@@ -5,7 +5,7 @@
   "description": "Pruebas automáticas del CRM. Solo datos ficticios; nunca usan producción.",
   "scripts": {
     "test": "npm run test:reglas && npm run test:navegador && npm run test:app",
-    "test:reglas": "firebase emulators:exec --only firestore --project demo-cotiza \"node --test --test-concurrency=1 archivos.reglas.test.mjs expedientes.reglas.test.mjs\"",
+    "test:reglas": "firebase emulators:exec --only firestore --project demo-cotiza \"node --test --test-concurrency=1 archivos.reglas.test.mjs expedientes.reglas.test.mjs bitacora.reglas.test.mjs\"",
     "test:navegador": "node --test archivos.navegador.test.mjs poliglotas.navegador.test.mjs",
     "test:app": "firebase emulators:exec --only firestore,auth --project demo-cotiza \"node --test --test-concurrency=1 app.e2e.test.mjs\""
   },

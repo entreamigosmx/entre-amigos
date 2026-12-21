@@ -4,11 +4,12 @@ import {
   createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updateProfile, signOut, sendEmailVerification, deleteUser,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, onSnapshot, arrayUnion, deleteField, getDocs, runTransaction, writeBatch,
+  getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, deleteDoc, collection, query, where, onSnapshot, arrayUnion, deleteField, getDocs, runTransaction, writeBatch, serverTimestamp, orderBy, limit,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { num, mxn, mxn2, GARANTIAS, GN, corridaMensual, corridaSemanal, factorGarantia, fechaPago, fcorta, avance, avanceInteres, vencido, desglosePagos, estadoCuenta, liquidacion, pagosInversion } from "./calc.js?v=14";
 import { safeData, verDoc, fileToData, miniaturaHTML } from "./archivos.js?v=2";
 import { migrarExpediente, copiable } from "./expedientes.js?v=2";
+import { guardarCambio, crearRegistro, borrarRegistro, junta, QUITAR, resumenCambio } from "./bitacora.js?v=1";
 
 const CONF = {
   apiKey: "AIzaSyDrp5lK7COul0RaI4nvN1vOx5sQ5tSJIW8",
@@ -24,6 +25,17 @@ auth.languageCode = "es";
 // Al confirmar el correo o cambiar la contraseña, el cliente regresa directo a la app.
 const ACS = { url: "https://ventaentreamigos.com/cotiza/?verificado=1" };
 const db = getFirestore(app);
+// Cambios financieros (préstamos y sus pagos, inversiones, pagos a inversionistas): siempre con su registro de bitácora
+// cuando las reglas activas ya son v8 (config/reglas.v). Antes de eso se guardan igual, sin registro.
+const FS = { doc, collection, runTransaction, serverTimestamp, setDoc, deleteDoc, writeBatch };
+async function versionReglas() {
+  if (RULES_CUR === null) { try { const x = await getDoc(doc(db, "config", "reglas")); RULES_CUR = x.exists() ? x.data().v || 0 : 0; } catch (e) { RULES_CUR = 0; } }
+  return RULES_CUR;
+}
+const opB = async () => ({ uid: ME.uid, conBitacora: (await versionReglas()) >= 8 });
+const fUpd = async (col, id, cambios) => guardarCambio(FS, db, col, id, cambios, await opB());
+const fAdd = async (col, datos) => crearRegistro(FS, db, col, datos, await opB());
+const fDel = async (col, id) => borrarRegistro(FS, db, col, id, await opB());
 
 // Administradores: también están en las reglas de Firestore (las reglas son las que mandan).
 const ADMINS = ["jesusreynosoalfaro@gmail.com"];
@@ -234,7 +246,7 @@ function startApp() {
     if (TAB === "prestamos" || TAB === "mis" || TAB === "agenda") draw(); if (!isAdmin()) drawTabs(); };
   const listenP = (key, q) => unsubs.push(onSnapshot(q, (s) => { PSRC[key] = s.docs.map((d) => ({ id: d.id, ...d.data() })); setPres(); }, () => {}));
   if (isAdmin()) unsubs.push(onSnapshot(query(collection(db, "comprobantes"), where("estado", "==", "por revisar")), (s) => { AVIS = {}; AVLIST = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => ((a.creado || "") < (b.creado || "") ? 1 : -1)); AVLIST.forEach((x) => { AVIS[x.pid] = (AVIS[x.pid] || 0) + 1; }); try { if (navigator.setAppBadge) AVLIST.length ? navigator.setAppBadge(AVLIST.length) : navigator.clearAppBadge(); } catch (e) {} if (TAB === "prestamos" || TAB === "agenda") draw(); }, () => {}));
-  if (isAdmin()) getDoc(doc(db, "config", "reglas")).then((x) => { RULES_CUR = x.exists() ? x.data().v || 0 : 0; drawRulesBanner(); }).catch(() => { RULES_CUR = 0; drawRulesBanner(); });
+  if (isTeam()) { RULES_CUR = null; versionReglas().then(() => drawRulesBanner()); }
   if (isAdmin()) getDoc(doc(db, "config", "convenioInfo")).then((x) => { if (!x.exists() || x.data().v !== CONV_V) setDoc(doc(db, "config", "convenioInfo"), { v: CONV_V, html: CONV_HTML }); }).catch(() => {});
   if (isAdmin()) { listenP("all", collection(db, "prestamos")); unsubs.push(onSnapshot(collection(db, "altas"), (s) => { ALTAS = s.docs.map((d) => ({ id: d.id, ...d.data() })); if (TAB === "empresas") draw(); }, () => {})); unsubs.push(onSnapshot(collection(db, "empresas"), (s) => { EMPS = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.nombre.localeCompare(b.nombre)); if (TAB === "empresas" || TAB === "prestamos") draw(); }, () => {})); }
   else if (USER.rol === "empresa" && USER.empresa) {
@@ -796,7 +808,7 @@ function bindClientesPrest() {
     ev.preventDefault(); const n = nf.querySelector("[name=n]").value.trim().replace(/\s+/g, " "); if (!n) return;
     const g = gruposClientes(visibles()).find((x) => x.k === CLI_SEL); if (!g) return;
     // Todos sus préstamos quedan con el mismo nombre y unidos por la misma clave, para que no se vuelvan a separar.
-    await Promise.all(g.P.map((p) => updateDoc(doc(db, "prestamos", p.id), { cliente: n, persona: g.k })));
+    await Promise.all(g.P.map((p) => fUpd("prestamos", p.id, { cliente: n, persona: g.k })));
     CLI_NOM = false;
   };
   const bus = $("cli-buscar"); if (bus) bus.addEventListener("input", () => { FILT_P = bus.value; const q = normNom(FILT_P); P.querySelectorAll("[data-clisel]").forEach((el) => (el.hidden = q && !el.dataset.cli.includes(q))); });
@@ -891,7 +903,7 @@ function vPrestamos() {
     if (tipo === "semanal" && $("p-emp")?.value) { p.empresa = $("p-emp").value; p.empresaNombre = EMPS.find((e) => e.id === p.empresa)?.nombre || ""; }
     const solId = DRAFT_SOL;
     try {
-      const ref = await addDoc(collection(db, "prestamos"), p);
+      const ref = await fAdd("prestamos", p);
       if (solId) { updateDoc(doc(db, "solicitudes", solId), { estado: "aprobada" }).catch(() => {}); DRAFT_SOL = ""; }
       const a = avance(p), sig = a.siguiente;
       notice(p.cliente, p.telefono, `Hola ${p.cliente}, ya está listo tu préstamo por ${mxn(p.monto)}.${sig ? " Tu primer pago es de " + mxn2(sig.monto) + (sig.fecha ? " el " + fcorta(sig.fecha) : "") + "." : ""}\n\nPuedes ver tu préstamo, tus pagos, tus fechas y tus documentos aquí:\n${p.clienteUid ? PORTAL() : invLink(ref.id)}${p.clienteUid ? "" : "\n\nEntra al enlace y crea tu cuenta" + (p.clienteEmail ? " con este correo: " + p.clienteEmail : "") + ". Así verás tu préstamo desde tu celular."}\n\nEntre Amigos`, "Préstamo guardado", p.clienteEmail);
@@ -908,7 +920,7 @@ function bindLoan() {
     FX = "";
     const pg = { monto: m, fecha: fe, reg: new Date().toISOString(), regPor: ME.uid }; if (t === "capital") pg.tipo = "capital";
     const file = f.querySelector("[name=c]")?.files?.[0];
-    await updateDoc(doc(db, "prestamos", f.dataset.pay), { pagos: arrayUnion(pg) });
+    await fUpd("prestamos", f.dataset.pay, { pagos: junta(pg) });
     if (file) { try { const { data, mime } = await fileToData(file); await addDoc(collection(db, "comprobantes"), { pid: f.dataset.pay, reg: pg.reg, fecha: fe, monto: m, data, mime, por: ME.uid }); } catch (er) {} }
   }));
   editHandlers();
@@ -926,17 +938,17 @@ function bindLoan() {
     const nuevos = p.tipo === "interes"
       ? [L.interes > 0.005 ? { ...base, monto: L.interes } : null, { ...base, reg: base.reg + "b", monto: L.capital, tipo: "capital" }].filter(Boolean)
       : [{ ...base, monto: m, liq: true, ...(L.intDias ? { intLiq: L.intDias } : {}) }];
-    await updateDoc(doc(db, "prestamos", p.id), { pagos: arrayUnion(...nuevos) });
+    await fUpd("prestamos", p.id, { pagos: junta(...nuevos) });
   }));
   $("panel").querySelectorAll("[data-comp]").forEach((b) => (b.onclick = () => { const [pid, id] = b.dataset.comp.split(":"); const c = (COMPS[pid] || []).find((x) => x.id === id); verDoc(c, "Comprobante de pago"); }));
-  $("panel").querySelectorAll("textarea[data-nota]").forEach((t) => t.addEventListener("change", () => updateDoc(doc(db, "prestamos", t.dataset.nota), { nota: t.value.trim() })));
+  $("panel").querySelectorAll("textarea[data-nota]").forEach((t) => t.addEventListener("change", () => fUpd("prestamos", t.dataset.nota, { nota: t.value.trim() })));
   $("panel").querySelectorAll("[data-undo]").forEach((b) => (b.onclick = async () => {
     const p = PRES.find((x) => x.id === b.dataset.undo); if (!p?.pagos?.length) return;
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez para borrar el último pago"; return; }
-    await updateDoc(doc(db, "prestamos", p.id), { pagos: p.pagos.slice(0, -1) });
+    await fUpd("prestamos", p.id, { pagos: p.pagos.slice(0, -1) });
   }));
-  $("panel").querySelectorAll("select[data-link]").forEach((s) => (s.onchange = () => { const u = USERS.find((x) => x.uid === s.value); updateDoc(doc(db, "prestamos", s.dataset.link), u ? { clienteUid: s.value, clienteEmail: u.email || "" } : { clienteUid: "" }); }));
-  $("panel").querySelectorAll("input[data-mail]").forEach((i) => i.addEventListener("change", () => updateDoc(doc(db, "prestamos", i.dataset.mail), { clienteEmail: i.value.trim().toLowerCase() })));
+  $("panel").querySelectorAll("select[data-link]").forEach((s) => (s.onchange = () => { const u = USERS.find((x) => x.uid === s.value); fUpd("prestamos", s.dataset.link, u ? { clienteUid: s.value, clienteEmail: u.email || "" } : { clienteUid: "" }); }));
+  $("panel").querySelectorAll("input[data-mail]").forEach((i) => i.addEventListener("change", () => fUpd("prestamos", i.dataset.mail, { clienteEmail: i.value.trim().toLowerCase() })));
 }
 let FX = "", AVIS = {}, AVLIST = [];
 // Abrir un préstamo desde la notificación (?p=<id>), en cuanto carguen los préstamos.
@@ -997,7 +1009,7 @@ function exForm() {
     if (!p.plazo) delete p.plazo;
     const btn = f.querySelector("button[type=submit]"); btn.disabled = true;
     try {
-      const ref = await addDoc(collection(db, "prestamos"), p);
+      const ref = await fAdd("prestamos", p);
       EXOPEN = false;
       notice(p.cliente, p.telefono, invMsg(p, ref.id), "Cliente agregado. Invítalo a ver su préstamo");
     } catch (er) { btn.disabled = false; $("e-err").hidden = false; $("e-err").textContent = "No se pudo guardar. Revisa tu conexión."; }
@@ -1030,12 +1042,12 @@ function editHandlers() {
   const P = $("panel");
   const twice = (b, txt, fn) => (b.onclick = async () => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = txt; return; } b.disabled = true; try { await fn(); } catch (e) { b.disabled = false; b.textContent = "No se pudo. Revisa tu conexión"; } });
   P.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => { EDIT = EDIT === b.dataset.edit ? "" : b.dataset.edit; vPrestamos(); }));
-  P.querySelectorAll("[data-delp]").forEach((b) => twice(b, "Toca otra vez para borrarlo con todos sus pagos", async () => { await deleteDoc(doc(db, "prestamos", b.dataset.delp)); deleteDoc(doc(db, "repartos", b.dataset.delp)).catch(() => {}); OPEN = ""; EDIT = ""; }));
+  P.querySelectorAll("[data-delp]").forEach((b) => twice(b, "Toca otra vez para borrarlo con todos sus pagos", async () => { await fDel("prestamos", b.dataset.delp); deleteDoc(doc(db, "repartos", b.dataset.delp)).catch(() => {}); OPEN = ""; EDIT = ""; }));
   repartoHandlers(twice);
   bindPayEdit(vPrestamos);
   P.querySelectorAll("[data-rmpay]").forEach((b) => twice(b, "¿Quitar?", async () => {
     const [id, i] = b.dataset.rmpay.split(":"), p = PRES.find((x) => x.id === id);
-    await updateDoc(doc(db, "prestamos", id), { pagos: (p.pagos || []).filter((_, k) => k !== Number(i)) });
+    await fUpd("prestamos", id, { pagos: (p.pagos || []).filter((_, k) => k !== Number(i)) });
   }));
   P.querySelectorAll("form[data-edf]").forEach((f) => {
     const sel = f.querySelector("[name=tipo]");
@@ -1057,7 +1069,7 @@ function editHandlers() {
       if (isAdmin()) d.recibe = g("recibe");
       const bad = !d.cliente || !d.monto || !d.inicio || (t === "capfijo" && !d.abono) || ((t === "garantia" || t === "semanal") && (!d.plazo || (!d.tasa && !d.pagoFijo))) || (t === "interes" && !d.tasa);
       if (bad) { err.hidden = false; err.textContent = "Revisa los datos: falta el cliente, el monto, la fecha o los datos de cómo paga."; return; }
-      try { await updateDoc(doc(db, "prestamos", f.dataset.edf), d); EDIT = ""; vPrestamos(); }
+      try { await fUpd("prestamos", f.dataset.edf, d); EDIT = ""; vPrestamos(); }
       catch (er) { err.hidden = false; err.textContent = "No se pudo guardar. Revisa tu conexión."; }
     };
   });
@@ -1301,7 +1313,7 @@ function vOfrecidos() {
 }
 
 /* ---------- Reglas de seguridad: se publican desde la app con un toque ---------- */
-const RULES_V = 7; // subir este número cada vez que cambie firestore.rules
+const RULES_V = 8; // subir este número cada vez que cambie firestore.rules
 let RULES_CUR = null;
 async function publicarReglas(btn, out) {
   const say = (t, ok) => { out.textContent = t; out.className = ok ? "ok" : "err"; out.hidden = false; };
@@ -1439,7 +1451,7 @@ async function confirmarAlta(x) {
   const e = EMPS.find((z) => z.id === x.empresa) || {}, plazo = (e.plazos || [14])[0], porMil = e.porMil || 100, pago = Math.round((x.monto / 1000) * porMil * 100) / 100;
   const ini = new Date(x.prox + "T12:00:00"); ini.setDate(ini.getDate() - 7 * x.pagados);
   const pagos = Array.from({ length: Math.min(x.pagados, plazo) }, (_, i) => { const d = new Date(ini); d.setDate(d.getDate() + 7 * i); return { monto: pago, fecha: iso(d), reg: new Date().toISOString(), regPor: ME.uid, nota: "Carga inicial" }; });
-  const ref = await addDoc(collection(db, "prestamos"), { tipo: "semanal", cliente: x.nombre, telefono: x.telefono || "", clienteUid: "", clienteEmail: "", monto: x.monto, tasa: porMil, plazo, inicio: iso(ini), por: ME.uid, cotId: "", garantia: "", desc: "", pagos, creado: new Date().toISOString(), empresa: x.empresa, empresaNombre: e.nombre || x.empresaNombre || "" });
+  const ref = await fAdd("prestamos", { tipo: "semanal", cliente: x.nombre, telefono: x.telefono || "", clienteUid: "", clienteEmail: "", monto: x.monto, tasa: porMil, plazo, inicio: iso(ini), por: ME.uid, cotId: "", garantia: "", desc: "", pagos, creado: new Date().toISOString(), empresa: x.empresa, empresaNombre: e.nombre || x.empresaNombre || "" });
   if (x.id) await updateDoc(doc(db, "altas", x.id), { estado: "confirmada", pid: ref.id });
 }
 function altasAdmin(e) {
@@ -1753,20 +1765,20 @@ function bindPrestamoInv(p) {
   P.querySelectorAll("[data-pinv]").forEach((b) => (b.onclick = () => { PINV = PINV === b.dataset.pinv ? "" : b.dataset.pinv; vPrestamos(); }));
   P.querySelectorAll("[data-pinvq]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez: su inversión sigue, solo queda sin colocar"; return; }
-    const m = INVS.find((x) => x.id === b.dataset.pinvq); if (m) await updateDoc(doc(db, "inversiones", m.id), { pids: (m.pids || []).filter((x) => x !== p.id) });
+    const m = INVS.find((x) => x.id === b.dataset.pinvq); if (m) await fUpd("inversiones", m.id, { pids: (m.pids || []).filter((x) => x !== p.id) });
   }));
   P.querySelectorAll("form[data-pinvf]").forEach((f) => (f.onsubmit = async (ev) => {
     ev.preventDefault(); const g = (n) => f.querySelector(`[name=${n}]`).value, er = f.querySelector(".err"), id = f.dataset.pinvf.split(":")[1];
     const monto = num(g("m")), tasa = num(g("t")), fecha = g("f");
     if (!monto || !tasa || !fecha) { er.hidden = false; er.textContent = "Escribe monto, porcentaje y fecha."; return; }
     if (tasa >= 20) { er.hidden = false; er.textContent = "El porcentaje es mensual, por ejemplo 2.5."; return; }
-    await updateDoc(doc(db, "inversiones", id), { monto, tasa, fecha, editado: new Date().toISOString() }); PINV = ""; vPrestamos();
+    await fUpd("inversiones", id, { monto, tasa, fecha, editado: new Date().toISOString() }); PINV = ""; vPrestamos();
   }));
   P.querySelectorAll("form[data-pinvret]").forEach((f) => (f.onsubmit = async (ev) => {
     ev.preventDefault(); const m = INVS.find((x) => x.id === f.dataset.pinvret), g = (n) => f.querySelector(`[name=${n}]`).value, er = f.querySelector(".err"), mo = num(g("m")), fe = g("f");
     if (!m || !mo || !fe) { er.hidden = false; er.textContent = "Escribe el monto y la fecha."; return; }
     if (mo > vigenteDe(m) + 0.5) { er.hidden = false; er.textContent = "Es más de lo que te prestó (" + mxn(vigenteDe(m)) + ")."; return; }
-    await addDoc(collection(db, "inversiones"), { uid: m.uid || "", nombre: m.nombre, tipo: "retiro", aid: m.id, monto: mo, fecha: fe, nota: "", reg: new Date().toISOString() }); PINV = ""; vPrestamos();
+    await fAdd("inversiones", { uid: m.uid || "", nombre: m.nombre, tipo: "retiro", aid: m.id, monto: mo, fecha: fe, nota: "", reg: new Date().toISOString() }); PINV = ""; vPrestamos();
   }));
   const f = P.querySelector("form[data-pinvnew]"); if (!f) return;
   const w = (k) => f.querySelector(`[data-w=${k}]`), sel = f.querySelector("[name=who]"), usar = f.querySelector("[name=usar]");
@@ -1781,7 +1793,7 @@ function bindPrestamoInv(p) {
   f.onsubmit = async (ev) => {
     ev.preventDefault(); const g = (n) => f.querySelector(`[name=${n}]`).value, er = f.querySelector(".err");
     try {
-      if (usar.value) { const m = INVS.find((x) => x.id === usar.value); await updateDoc(doc(db, "inversiones", m.id), { pids: [...new Set([...(m.pids || []), p.id])] }); }
+      if (usar.value) { const m = INVS.find((x) => x.id === usar.value); await fUpd("inversiones", m.id, { pids: [...new Set([...(m.pids || []), p.id])] }); }
       else {
         const k = sel.value, u = USERS.find((x) => x.uid === k), ex = INVS.find((m) => persKey(m) === k) || ENT.find((m) => persKey(m) === k) || Object.values(REP).flatMap((r) => r.participantes || []).find((x) => persKey(x) === k);
         const nombre = u ? u.nombre || u.email : ex ? ex.nombre || persName(ex) : g("nombre").trim(), uid = u ? u.uid : ex ? ex.uid || "" : "";
@@ -1789,7 +1801,7 @@ function bindPrestamoInv(p) {
         if (!nombre) { er.hidden = false; er.textContent = "Elige quién puso el dinero o escribe su nombre."; return; }
         if (!monto || !tasa || !fecha) { er.hidden = false; er.textContent = "Escribe monto, porcentaje y fecha."; return; }
         if (tasa >= 20) { er.hidden = false; er.textContent = "El porcentaje es mensual, por ejemplo 2.5."; return; }
-        await addDoc(collection(db, "inversiones"), { uid, nombre, tipo: "aporte", monto, tasa, fecha, pids: [p.id], nota: "", reg: new Date().toISOString() });
+        await fAdd("inversiones", { uid, nombre, tipo: "aporte", monto, tasa, fecha, pids: [p.id], nota: "", reg: new Date().toISOString() });
         if (uid) updateDoc(doc(db, "usuarios", uid), { inversionista: true }).catch(() => {});
       }
       PINV = ""; vPrestamos();
@@ -1949,7 +1961,7 @@ function bindInversiones() {
   const P = $("panel"), r2 = (n) => Math.round(n * 100) / 100;
   P.querySelectorAll("[data-ivo]").forEach((b) => (b.onclick = () => { IVF = IVF === b.dataset.ivo ? "" : b.dataset.ivo; vCuentas(); }));
   P.querySelectorAll("[data-ivx]").forEach((b) => (b.onclick = () => { IVF = ""; vCuentas(); }));
-  P.querySelectorAll("[data-gcal]").forEach((a) => a.addEventListener("click", () => { const m = INVS.find((x) => x.id === a.dataset.gcal); if (m) updateDoc(doc(db, "inversiones", m.id), { gcalMonto: mensualDe(m) }).catch(() => {}); }));
+  P.querySelectorAll("[data-gcal]").forEach((a) => a.addEventListener("click", () => { const m = INVS.find((x) => x.id === a.dataset.gcal); if (m) fUpd("inversiones", m.id, { gcalMonto: mensualDe(m) }).catch(() => {}); }));
   P.querySelectorAll("form[data-ivf]").forEach((f) => { const u = f.querySelector("[name=uid]"), w = f.querySelector("[data-nomw]"); if (u && w) u.onchange = () => (w.hidden = !!u.value); });
   P.querySelectorAll("form[data-ivf]").forEach((f) => (f.onsubmit = async (ev) => {
     ev.preventDefault(); const g = (n) => f.querySelector(`[name=${n}]`), er = f.querySelector(".err"), k = f.dataset.ivf;
@@ -1961,15 +1973,15 @@ function bindInversiones() {
         const key = g("uid").value, u0 = USERS.find((u) => u.uid === key), m0 = !u0 && key ? personasInv(true).find(([k]) => k === key) : null;
         const uid = u0 ? u0.uid : "", nombre = u0 ? u0.nombre || u0.email : m0 ? (INVS.find((m) => persKey(m) === key)?.nombre || ENT.find((m) => persKey(m) === key)?.nombre || m0[1].replace(/ \(.*\)$/, "")) : g("nombre").value.trim();
         if (!nombre) { er.hidden = false; er.textContent = "Elige la persona o escribe su nombre."; return; }
-        await addDoc(collection(db, "inversiones"), { uid, nombre, tipo: "aporte", ...d, reg: new Date().toISOString() });
+        await fAdd("inversiones", { uid, nombre, tipo: "aporte", ...d, reg: new Date().toISOString() });
         if (uid) updateDoc(doc(db, "usuarios", uid), { inversionista: true }).catch(() => {});
       } else if (k.startsWith("aut:")) {
         const sid = k.split(":")[1], sq = SOLINV.find((x) => x.id === sid); if (!sq) return;
-        const ref = await addDoc(collection(db, "inversiones"), { uid: sq.uid, nombre: sq.nombre, tipo: "aporte", ...d, sol: sid, reg: new Date().toISOString() });
+        const ref = await fAdd("inversiones", { uid: sq.uid, nombre: sq.nombre, tipo: "aporte", ...d, sol: sid, reg: new Date().toISOString() });
         await updateDoc(doc(db, "solinv", sid), { estado: "autorizada", inv: ref.id, monto, tasa, fecha });
         updateDoc(doc(db, "usuarios", sq.uid), { inversionista: true }).catch(() => {});
       } else {
-        await updateDoc(doc(db, "inversiones", k.split(":")[1]), d);
+        await fUpd("inversiones", k.split(":")[1], d);
       }
       IVF = ""; vCuentas();
     } catch (x) { er.hidden = false; er.textContent = "No se pudo guardar. Revisa tu conexión."; }
@@ -1979,7 +1991,7 @@ function bindInversiones() {
     const mo = num(g("m")), fe = g("f");
     if (!m || !mo || !fe) { er.hidden = false; er.textContent = "Escribe el monto y la fecha."; return; }
     if (mo > vigenteDe(m) + 0.5) { er.hidden = false; er.textContent = "Es más de lo que te prestó (" + mxn(vigenteDe(m)) + ")."; return; }
-    await addDoc(collection(db, "inversiones"), { uid: m.uid || "", nombre: m.nombre, tipo: "retiro", aid: m.id, monto: mo, fecha: fe, nota: g("n").trim(), reg: new Date().toISOString() });
+    await fAdd("inversiones", { uid: m.uid || "", nombre: m.nombre, tipo: "retiro", aid: m.id, monto: mo, fecha: fe, nota: g("n").trim(), reg: new Date().toISOString() });
     IVF = ""; vCuentas();
   }));
   P.querySelectorAll("form[data-ivrej]").forEach((f) => (f.onsubmit = async (ev) => {
@@ -1999,9 +2011,9 @@ function bindInversiones() {
         const d = { monto: num(val(el, "m").value), tasa: num(val(el, "t").value), fecha: val(el, "f").value, conv: true, editado: new Date().toISOString() };
         const ex = val(el, "ex")?.checked ? val(el, "ex").value : "", link = val(el, "link")?.value || "";
         let aid = link || ex;
-        if (link) { const m = INVS.find((x) => x.id === link); await updateDoc(doc(db, "inversiones", link), { pids: [...new Set([...(m?.pids || []), q.p.id])] }); }
-        else if (ex) { const m = INVS.find((x) => x.id === ex); await updateDoc(doc(db, "inversiones", ex), { ...d, pids: [...new Set([...(m?.pids || []), q.p.id])] }); }
-        else { const ref = await addDoc(collection(db, "inversiones"), { uid: q.x.uid || "", nombre: q.nombre, tipo: "aporte", ...d, pids: [q.p.id], reg: new Date().toISOString() }); aid = ref.id; }
+        if (link) { const m = INVS.find((x) => x.id === link); await fUpd("inversiones", link, { pids: [...new Set([...(m?.pids || []), q.p.id])] }); }
+        else if (ex) { const m = INVS.find((x) => x.id === ex); await fUpd("inversiones", ex, { ...d, pids: [...new Set([...(m?.pids || []), q.p.id])] }); }
+        else { const ref = await fAdd("inversiones", { uid: q.x.uid || "", nombre: q.nombre, tipo: "aporte", ...d, pids: [q.p.id], reg: new Date().toISOString() }); aid = ref.id; }
         (porPres[q.p.id] = porPres[q.p.id] || []).push({ i: q.i, aid });
       }
       // Solo se marca en el reparto (no en el préstamo) que ese fondeo ya es un contrato.
@@ -2009,7 +2021,7 @@ function bindInversiones() {
         const Lp = (REP[pid]?.participantes || []).map((x, i) => { const z = arr.find((a) => a.i === i); return z ? { ...x, migrado: z.aid } : x; });
         await setDoc(doc(db, "repartos", pid), { ...(REP[pid] || {}), participantes: Lp });
       }
-      for (const el of cf.querySelectorAll("[data-cs]")) { const t = num(val(el, "t").value); if (t) await updateDoc(doc(db, "inversiones", el.dataset.cs), { monto: num(val(el, "m").value), tasa: t, fecha: val(el, "f").value, conv: true }); }
+      for (const el of cf.querySelectorAll("[data-cs]")) { const t = num(val(el, "t").value); if (t) await fUpd("inversiones", el.dataset.cs, { monto: num(val(el, "m").value), tasa: t, fecha: val(el, "f").value, conv: true }); }
       CONV_OK = true; vCuentas();
     } catch (x) { btn.disabled = false; er.className = "err"; er.textContent = "No se pudo guardar todo. Revisa tu conexión e intenta de nuevo."; }
   };
@@ -2125,8 +2137,8 @@ function vCuentas() {
     if (!n) { er.hidden = false; er.textContent = "Escribe el nombre."; return; }
     try {
       const W = [];
-      INVS.filter((m) => persKey(m) === k).forEach((m) => W.push(updateDoc(doc(db, "inversiones", m.id), { nombre: n })));
-      ENT.filter((m) => persKey(m) === k).forEach((m) => W.push(updateDoc(doc(db, "entregas", m.id), { nombre: n })));
+      INVS.filter((m) => persKey(m) === k).forEach((m) => W.push(fUpd("inversiones", m.id, { nombre: n })));
+      ENT.filter((m) => persKey(m) === k).forEach((m) => W.push(fUpd("entregas", m.id, { nombre: n })));
       SOLINV.filter((m) => persKey(m) === k).forEach((m) => W.push(updateDoc(doc(db, "solinv", m.id), { nombre: n })));
       Object.entries(REP).forEach(([pid, r]) => { if ((r.participantes || []).some((x) => persKey(x) === k)) W.push(setDoc(doc(db, "repartos", pid), { ...r, participantes: r.participantes.map((x) => (persKey(x) === k ? { ...x, nombre: n } : x)) })); });
       if (USERS.some((u) => u.uid === k)) W.push(updateDoc(doc(db, "usuarios", k), { nombre: n }));
@@ -2186,7 +2198,7 @@ function vCuentas() {
     ev.preventDefault(); const e = key(f.dataset.pagf), g = (n) => f.querySelector(`[name=${n}]`).value, mo = num(g("m")); if (!e || !mo) return;
     INV_FORM = "";
     const file = f.querySelector("[name=c]")?.files?.[0], fe = g("f") || today(), dir = f.dataset.dir;
-    const ref = await addDoc(collection(db, "entregas"), { ...who(e), dir, monto: mo, fecha: fe, metodo: g("metodo"), ref: g("ref").trim(), nota: g("n").trim(), reg: new Date().toISOString(), recibo: !!file, ...(f.dataset.oid ? { oid: f.dataset.oid } : {}), ...(f.querySelectorAll("[data-po]:checked").length ? { oids: [...f.querySelectorAll("[data-po]:checked")].map((z) => z.dataset.po) } : {}) });
+    const ref = await fAdd("entregas", { ...who(e), dir, monto: mo, fecha: fe, metodo: g("metodo"), ref: g("ref").trim(), nota: g("n").trim(), reg: new Date().toISOString(), recibo: !!file, ...(f.dataset.oid ? { oid: f.dataset.oid } : {}), ...(f.querySelectorAll("[data-po]:checked").length ? { oids: [...f.querySelectorAll("[data-po]:checked")].map((z) => z.dataset.po) } : {}) });
     const uidI = uidDe(e);
     if (file) { try { const { data, mime } = await fileToData(file); await setDoc(doc(db, "recibos", ref.id), { uid: uidI, data, mime, fecha: fe, monto: mo }); } catch (er) {} }
     if (dir === "a") avisoInv(e, mo, fe, g("metodo"), !!file);
@@ -2194,22 +2206,22 @@ function vCuentas() {
   P.querySelectorAll("form[data-apof]").forEach((f) => (f.onsubmit = async (ev) => {
     ev.preventDefault(); const e = key(f.dataset.apof), g = (n) => f.querySelector(`[name=${n}]`).value, mo = num(g("m")); if (!e || !mo) return;
     INV_FORM = "";
-    await addDoc(collection(db, "inversiones"), { ...who(e), tipo: g("t"), monto: mo, fecha: g("f") || today(), nota: g("n").trim(), reg: new Date().toISOString() });
+    await fAdd("inversiones", { ...who(e), tipo: g("t"), monto: mo, fecha: g("f") || today(), nota: g("n").trim(), reg: new Date().toISOString() });
   }));
   $("invf-new") && ($("invf-new").onsubmit = async (ev) => {
     ev.preventDefault(); const f = $("invf-new"), g = (n) => f.querySelector(`[name=${n}]`).value, uid = g("uid"), nombre = uid ? USERS.find((u) => u.uid === uid)?.nombre || "" : g("nombre").trim(), mo = num(g("m"));
     if (!nombre || !mo) return;
     INV_FORM = "";
-    await addDoc(collection(db, "inversiones"), { uid, nombre, tipo: "aporte", monto: mo, fecha: g("f") || today(), nota: g("n").trim(), reg: new Date().toISOString() });
+    await fAdd("inversiones", { uid, nombre, tipo: "aporte", monto: mo, fecha: g("f") || today(), nota: g("n").trim(), reg: new Date().toISOString() });
     if (uid) updateDoc(doc(db, "usuarios", uid), { inversionista: true }).catch(() => {});
   });
   P.querySelectorAll("[data-ented]").forEach((b) => (b.onclick = () => { ENTEDIT = ENTEDIT === b.dataset.ented ? "" : b.dataset.ented; vCuentas(); }));
   P.querySelectorAll("form[data-entedf]").forEach((f) => (f.onsubmit = async (ev) => {
     ev.preventDefault(); const g = (n) => f.querySelector(`[name=${n}]`).value, mo = num(g("m")); if (!mo) return;
     const [col, id] = f.dataset.entedf.split(":"); ENTEDIT = "";
-    await updateDoc(doc(db, col, id), { monto: mo, fecha: g("f") || today(), nota: g("n").trim(), editado: new Date().toISOString(), ...(col === "entregas" ? { metodo: g("metodo"), ref: g("ref").trim() } : {}) });
+    await fUpd(col, id, { monto: mo, fecha: g("f") || today(), nota: g("n").trim(), editado: new Date().toISOString(), ...(col === "entregas" ? { metodo: g("metodo"), ref: g("ref").trim() } : {}) });
   }));
-  P.querySelectorAll("[data-entrm]").forEach((b) => (b.onclick = () => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez para borrarlo"; return; } const [col, id] = b.dataset.entrm.split(":"); deleteDoc(doc(db, col, id)); }));
+  P.querySelectorAll("[data-entrm]").forEach((b) => (b.onclick = () => { if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez para borrarlo"; return; } const [col, id] = b.dataset.entrm.split(":"); fDel(col, id); }));
   bindInversiones();
   const fo = INV_FORM ? P.querySelector("form[data-pagf],form[data-apof],#invf-new") : IVF ? P.querySelector("form[data-ivf],form[data-ivret],form[data-ivrej]") : null; if (fo) fo.scrollIntoView({ block: "center" });
 }
@@ -2359,7 +2371,7 @@ function bindPayEdit(rerender) {
     const t = f.querySelector("[name=t]"); if (t) { if (t.value === "capital") x.tipo = "capital"; else delete x.tipo; }
     const n = f.querySelector("[name=n]").value.trim(); if (n) x.nota = n; else delete x.nota;
     pagos[Number(i)] = x; PEDIT = "";
-    await updateDoc(doc(db, "prestamos", id), { pagos });
+    await fUpd("prestamos", id, { pagos });
   }));
 }
 function schedule(p, a, edit, sinPagos) {
@@ -2480,8 +2492,8 @@ function repartoBind(P) {
             nuevos = [pg];
           }
         }
-        if (z.q.id === R.pid && R.i != null) await updateDoc(doc(db, "prestamos", z.q.id), { pagos: (z.q.pagos || []).filter((_, j) => j !== R.i).concat(nuevos) });
-        else if (nuevos.length) await updateDoc(doc(db, "prestamos", z.q.id), { pagos: arrayUnion(...nuevos) });
+        if (z.q.id === R.pid && R.i != null) await fUpd("prestamos", z.q.id, { pagos: (z.q.pagos || []).filter((_, j) => j !== R.i).concat(nuevos) });
+        else if (nuevos.length) await fUpd("prestamos", z.q.id, { pagos: junta(...nuevos) });
       }
       if (R.cid) await updateDoc(doc(db, "comprobantes", R.cid), { estado: "confirmado", reg: reg0, revisado: new Date().toISOString() });
       REPARTO = null; vPrestamos();
@@ -2637,18 +2649,18 @@ function fichaBind(p) {
     ni.oninput = () => (ni.dataset.touched = "1");
     f.onsubmit = async (ev) => { ev.preventDefault();
       const z = { motivo: mo.value, otro: g("otro").value.trim(), desde: g("desde").value || today(), congelar: g("congelar").value === "1", pausaInv: g("pinv").value === "1", notaInv: ni.value.trim(), nota: g("nota").value.trim(), por: ME.uid, reg: new Date().toISOString() };
-      await updateDoc(doc(db, "prestamos", p.id), { pausa: z }); FX = ""; vPrestamos(); };
+      await fUpd("prestamos", p.id, { pausa: z }); FX = ""; vPrestamos(); };
   });
   P.querySelectorAll("[data-reanuda]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez para reactivarlo"; return; }
-    const z = p.pausa || {}; await updateDoc(doc(db, "prestamos", p.id), { pausa: deleteField(), pausasAnteriores: arrayUnion({ ...z, hasta: today() }) }); FX = ""; vPrestamos();
+    const z = p.pausa || {}; await fUpd("prestamos", p.id, { pausa: QUITAR, pausasAnteriores: junta({ ...z, hasta: today() }) }); FX = ""; vPrestamos();
   }));
   // Al unir, el préstamo toma el nombre de esa persona (y sus otros préstamos se ligan a la misma clave).
   P.querySelectorAll("select[data-mismo]").forEach((sl) => (sl.onchange = async () => {
     if (!sl.value) return; const g = gruposClientes(PRES).find((x) => x.k === sl.value); if (!g) return;
-    await Promise.all([p, ...g.P].map((q) => updateDoc(doc(db, "prestamos", q.id), { persona: sl.value, cliente: g.nombre, solo: deleteField() })));
+    await Promise.all([p, ...g.P].map((q) => fUpd("prestamos", q.id, { persona: sl.value, cliente: g.nombre, solo: QUITAR })));
   }));
-  P.querySelectorAll("[data-separa]").forEach((b) => (b.onclick = () => updateDoc(doc(db, "prestamos", p.id), { persona: deleteField(), solo: true })));
+  P.querySelectorAll("[data-separa]").forEach((b) => (b.onclick = () => fUpd("prestamos", p.id, { persona: QUITAR, solo: true })));
   bindPrestamoInv(p);
   const fc = P.querySelector("form[data-corte]");
   if (fc) fc.onsubmit = async (e) => {
@@ -2657,7 +2669,7 @@ function fichaBind(p) {
     // En solo interés, si el primer pago registrado es posterior al corte, el calendario empieza en el corte para que cuenten los meses atrasados.
     if (p.tipo === "interes" && d.corte && (!p.inicio || p.inicio > d.corte)) d.inicio = d.corte;
     const i = fc.querySelector("[name=i]"); if (i) { const v = num(i.value), calc = Math.round(p.monto * p.tasa) / 100; d.pagoFijo = v && Math.abs(v - calc) > 0.005 ? v : null; }
-    try { await updateDoc(doc(db, "prestamos", p.id), d); FX = ""; vPrestamos(); }
+    try { await fUpd("prestamos", p.id, d); FX = ""; vPrestamos(); }
     catch (er) { const x = fc.querySelector(".err"); x.hidden = false; x.textContent = "No se pudo guardar. Revisa tu conexión."; }
   };
   // Avisos de pago del cliente: confirmar los agrega como pago; rechazar le avisa el motivo.
@@ -2666,7 +2678,7 @@ function fichaBind(p) {
     b.disabled = true;
     const pg = { monto: c.monto, fecha: c.fecha, reg: c.reg || new Date().toISOString(), regPor: ME.uid, nota: "Avisado por el cliente" };
     if (c.tipo === "capital") pg.tipo = "capital";
-    await updateDoc(doc(db, "prestamos", p.id), { pagos: arrayUnion(pg) });
+    await fUpd("prestamos", p.id, { pagos: junta(pg) });
     await updateDoc(doc(db, "comprobantes", c.id), { estado: "confirmado", reg: pg.reg, revisado: new Date().toISOString() });
   }));
   P.querySelectorAll("[data-cno]").forEach((b) => (b.onclick = () => { RECH = RECH === b.dataset.cno ? "" : b.dataset.cno; vPrestamos(); }));
@@ -3091,11 +3103,25 @@ function bindContador() {
   };
 }
 
+// Historial de cambios financieros (solo lectura, solo el administrador).
+const COL_TXT = { prestamos: "Préstamo", inversiones: "Inversión", entregas: "Pago con inversionista" };
+async function verBitacora(out) {
+  out.innerHTML = `<p class="muted">Cargando…</p>`;
+  try {
+    const s = await getDocs(query(collection(db, "bitacora"), orderBy("fecha", "desc"), limit(50)));
+    if (s.empty) { out.innerHTML = `<p class="muted">Todavía no hay cambios anotados.</p>`; return; }
+    const quien = (u) => (u === ME.uid ? "Tú" : USERS.find((x) => x.uid === u)?.nombre || "Otra persona");
+    out.innerHTML = `<div class="tbl"><table><tr><th>Cuándo</th><th>Qué</th><th>Quién</th><th>Cambio</th></tr>${s.docs.map((d) => { const e = d.data(); const x = e.despues || e.antes || {};
+      return `<tr><td>${esc(e.fecha?.toDate ? e.fecha.toDate().toLocaleString("es-MX") : "")}</td><td>${esc(COL_TXT[e.col] || e.col)}${x.cliente || x.nombre ? ": " + esc(x.cliente || x.nombre) : ""}</td><td>${esc(quien(e.por))}</td><td>${esc(resumenCambio(e))}</td></tr>`; }).join("")}</table></div>`;
+  } catch (e) { out.innerHTML = `<p class="err">No se pudo cargar el historial.</p>`; }
+}
+
 function vTasas() {
   const t = CFG.tasas || {};
   if (!(EXP_MOD && EXP_MOD.ok)) cargaExp().then(() => { if (TAB === "tasas") vTasas(); }).catch(() => { const c = $("exp-card"); if (c) c.innerHTML = `<h2>Exportar para contador</h2><p class="err">No se pudo cargar. Revisa tu internet y vuelve a abrir Ajustes.</p>`; });
-  setTimeout(() => { const b = $("rules-now"); if (b) b.onclick = () => publicarReglas(b, $("rules-now-out")); bindContador(); });
+  setTimeout(() => { const b = $("rules-now"); if (b) b.onclick = () => publicarReglas(b, $("rules-now-out")); const bv = $("bit-ver"); if (bv) bv.onclick = () => verBitacora($("bit-out")); bindContador(); });
   $("panel").innerHTML = contadorCard() + `<div class="card"><h2>Reglas de seguridad</h2><p class="muted">Publica las reglas de tu base de datos sin copiar y pegar. Úsalo cuando Claude te avise de un cambio.</p><button class="btn" type="button" id="rules-now">Publicar reglas ahora</button><p id="rules-now-out" hidden></p></div>
+  <div class="card"><h2>Historial de cambios de dinero</h2><p class="muted">Cada alta, cambio o borrado de préstamos, pagos e inversiones queda anotado aquí con quién lo hizo y cuándo. Nadie lo puede editar ni borrar desde la app.</p><button class="btn" type="button" id="bit-ver">Ver los últimos 50</button><div id="bit-out"></div></div>
   <div class="card"><h2>Valores sugeridos</h2><p class="muted">Tu equipo los verá ya puestos al cotizar. Pueden ajustarlos en cada cotización.</p>
     <form id="ft" novalidate>
       <div class="row">${Object.entries(GARANTIAS).map(([k, v]) => `<label for="t-${k}">Interés mensual: ${v.toLowerCase()} (%)<input id="t-${k}" inputmode="decimal" value="${t[k] ?? ""}"></label>`).join("")}
@@ -3432,7 +3458,7 @@ const recPill = (ps) => { const h = recHoy(ps); return h ? `<span class="pill re
 function bindRecordados(root) {
   root.querySelectorAll("[data-rec]").forEach((a) => a.addEventListener("click", () => {
     const at = new Date().toISOString();
-    [...new Set(a.dataset.rec.split(","))].filter(Boolean).forEach((id) => updateDoc(doc(db, "prestamos", id), { ultRec: at }).catch(() => {}));
+    [...new Set(a.dataset.rec.split(","))].filter(Boolean).forEach((id) => fUpd("prestamos", id, { ultRec: at }).catch(() => {}));
   }));
 }
 function porCliente(L, pOf) {
@@ -3717,11 +3743,11 @@ function vAgenda() {
     const d = $("f-" + k); if (!d) return; d.open = true; FOLD[k] = true; saveFold(); d.scrollIntoView({ behavior: "smooth", block: "start" });
   }));
   const find = (key) => { const [id, n] = key.split(":"); return all.find((c) => c.p.id === id && c.n === Number(n)); };
-  const pay = (c, m) => updateDoc(doc(db, "prestamos", c.p.id), { pagos: arrayUnion({ monto: m, fecha: today(), reg: new Date().toISOString(), regPor: ME.uid }) });
+  const pay = (c, m) => fUpd("prestamos", c.p.id, { pagos: junta({ monto: m, fecha: today(), reg: new Date().toISOString(), regPor: ME.uid }) });
   $("panel").querySelectorAll("[data-pago]").forEach((b) => (b.onclick = () => { b.disabled = true; pay(find(b.dataset.pago), find(b.dataset.pago).debe); }));
   $("panel").querySelectorAll("[data-otro]").forEach((b) => (b.onclick = () => { const f = $("panel").querySelector(`[data-otrof="${b.dataset.otro}"]`); f.hidden = !f.hidden; }));
   $("panel").querySelectorAll("form[data-otrof]").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); const m = num(f.querySelector("[name=m]").value); if (m) pay(find(f.dataset.otrof), m); }));
-  $("panel").querySelectorAll("[data-nopago]").forEach((b) => (b.onclick = () => { const c = find(b.dataset.nopago); updateDoc(doc(db, "prestamos", c.p.id), { ["noPago." + c.n]: today() }); }));
+  $("panel").querySelectorAll("[data-nopago]").forEach((b) => (b.onclick = () => { const c = find(b.dataset.nopago); fUpd("prestamos", c.p.id, { ["noPago." + c.n]: today() }); }));
   $("panel").querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { AG_DAY = AG_DAY === b.dataset.day ? "" : b.dataset.day; vAgenda(); }));
   $("m-prev").onclick = () => { AG_MONTH = new Date(y, m - 1, 1); AG_DAY = ""; vAgenda(); };
   $("m-next").onclick = () => { AG_MONTH = new Date(y, m + 1, 1); AG_DAY = ""; vAgenda(); };
