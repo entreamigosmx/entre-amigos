@@ -13,12 +13,16 @@ const igual = (x, y) => JSON.stringify(orden(x)) === JSON.stringify(orden(y));
 const orden = (v) => Array.isArray(v) ? v.map(orden) : v && typeof v === "object" && v.constructor === Object ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, orden(v[k])])) : v;
 export const junta = (...xs) => (a) => { const r = [...(Array.isArray(a) ? a : [])]; for (const x of xs) if (!r.some((y) => igual(x, y))) r.push(x); return r; };
 
-// Si otro cambio al mismo documento ganó la carrera, se vuelve a leer y a intentar (hasta 3 veces).
-// Solo cuando es seguro que no se guardó nada; "unavailable" (sin internet) no se reintenta aquí.
-async function reintenta(fn, veces = 3) {
+// Si otro cambio al mismo documento ganó la carrera, se vuelve a leer y a intentar (hasta 6 veces, con una espera
+// corta al azar para que no choquen otra vez). Solo cuando es seguro que no se guardó nada; "unavailable"
+// (sin internet) no se reintenta aquí.
+async function reintenta(fn, veces = 6) {
   for (let i = 1; ; i++) {
     try { return await fn(); }
-    catch (e) { if (i >= veces || !["aborted", "failed-precondition", "permission-denied"].includes(e.code)) throw e; }
+    catch (e) {
+      if (i >= veces || !["aborted", "failed-precondition", "permission-denied"].includes(e.code)) throw e;
+      await new Promise((r) => setTimeout(r, 40 * i + Math.random() * 120));
+    }
   }
 }
 

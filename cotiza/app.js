@@ -33,9 +33,19 @@ async function versionReglas() {
   return RULES_CUR;
 }
 const opB = async () => ({ uid: ME.uid, conBitacora: (await versionReglas()) >= 8 });
-const fUpd = async (col, id, cambios) => guardarCambio(FS, db, col, id, cambios, await opB());
-const fAdd = async (col, datos) => crearRegistro(FS, db, col, datos, await opB());
-const fDel = async (col, id) => borrarRegistro(FS, db, col, id, await opB());
+// Si un cambio de dinero no se guarda (sin internet, o alguien más lo cambió al mismo tiempo), se avisa en pantalla:
+// nada queda a medias y se puede repetir.
+function noSeGuardo(e) {
+  console.error("Cambio de dinero no guardado", e);
+  let t = document.getElementById("bit-err");
+  if (!t) { t = document.createElement("div"); t.id = "bit-err"; t.className = "card notice err"; t.setAttribute("role", "alert"); t.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:9999"; document.body.appendChild(t); }
+  t.textContent = e?.code === "unavailable" ? "No se guardó: no hay internet. Revisa tu conexión y vuelve a intentarlo." : "No se guardó el cambio. Vuelve a intentarlo; si sigue, avísale a Claude.";
+  t.onclick = () => t.remove(); clearTimeout(t._t); t._t = setTimeout(() => t.remove(), 12000);
+  throw e;
+}
+const fUpd = async (col, id, cambios) => guardarCambio(FS, db, col, id, cambios, await opB()).catch(noSeGuardo);
+const fAdd = async (col, datos) => crearRegistro(FS, db, col, datos, await opB()).catch(noSeGuardo);
+const fDel = async (col, id) => borrarRegistro(FS, db, col, id, await opB()).catch(noSeGuardo);
 
 // Administradores: también están en las reglas de Firestore (las reglas son las que mandan).
 const ADMINS = ["jesusreynosoalfaro@gmail.com"];
@@ -1315,8 +1325,10 @@ function vOfrecidos() {
 /* ---------- Reglas de seguridad: se publican desde la app con un toque ---------- */
 const RULES_V = 8; // subir este número cada vez que cambie firestore.rules
 let RULES_CUR = null;
-async function publicarReglas(btn, out) {
+async function publicarReglas(btn, out, frase) {
   const say = (t, ok) => { out.textContent = t; out.className = ok ? "ok" : "err"; out.hidden = false; };
+  if (String(frase || "").trim().toUpperCase() !== fraseReglas()) { say(`Para publicar escribe exactamente: ${fraseReglas()}`, false); return; }
+  if ((await versionReglas()) >= RULES_V) { say(`Las reglas versión ${RULES_V} ya están publicadas.`, true); return; }
   btn.disabled = true; say("Pidiendo permiso a Google…", true);
   try {
     const tk = await tokenAdmin();
@@ -1329,7 +1341,7 @@ async function publicarReglas(btn, out) {
     const r2 = await fetch(B + "/releases/cloud.firestore", { method: "PATCH", headers: H, body: JSON.stringify({ release: { name: `projects/${CONF.projectId}/releases/cloud.firestore`, rulesetName: j1.name } }) });
     const j2 = await r2.json().catch(() => ({}));
     if (!r2.ok) throw new Error(j2.error?.message || "No se pudieron publicar");
-    await setDoc(doc(db, "config", "reglas"), { v: RULES_V, fecha: new Date().toISOString() });
+    await setDoc(doc(db, "config", "reglas"), { v: RULES_V, fecha: new Date().toISOString(), por: ME.uid, confirmado: fraseReglas() });
     RULES_CUR = RULES_V; say("Listo. Las reglas quedaron publicadas.", true); btn.textContent = "Publicadas";
     drawRulesBanner();
   } catch (e) {
@@ -1340,10 +1352,11 @@ async function publicarReglas(btn, out) {
 function drawRulesBanner() {
   const box = $("rules-banner"); if (!box) return;
   if (!isAdmin() || RULES_CUR === null || RULES_CUR >= RULES_V) { box.innerHTML = ""; return; }
-  box.innerHTML = `<div class="card notice"><h3>Hay una actualización de seguridad</h3><p class="muted">Para que funcionen las funciones nuevas hay que publicar las reglas de tu base de datos. Es un toque: Google te pide confirmar con tu cuenta.</p>
-    <div class="actions"><button class="btn primary" type="button" id="rules-go">Actualizar ahora</button></div><p id="rules-out" hidden></p></div>`;
-  $("rules-go").onclick = () => publicarReglas($("rules-go"), $("rules-out"));
+  // Solo avisa: publicar reglas ya no se hace con un toque desde aquí (evita publicaciones por accidente).
+  box.innerHTML = `<div class="card notice"><h3>Hay reglas de seguridad nuevas (versión ${RULES_V}) sin publicar</h3><p class="muted">No hace falta hacer nada. Se publican solo cuando autorices esa etapa, desde Ajustes &gt; Reglas de seguridad, escribiendo la frase de confirmación.</p></div>`;
 }
+// Frase exacta que hay que escribir para publicar reglas (cambia con cada versión).
+const fraseReglas = () => `PUBLICAR REGLAS ${RULES_V}`;
 /* ---------- Convenios con empresas ---------- */
 // Explicación que ve una empresa interesada SOLO después de que el administrador la aprueba (se guarda en Firestore).
 const CONV_V = 1;
@@ -3119,8 +3132,8 @@ async function verBitacora(out) {
 function vTasas() {
   const t = CFG.tasas || {};
   if (!(EXP_MOD && EXP_MOD.ok)) cargaExp().then(() => { if (TAB === "tasas") vTasas(); }).catch(() => { const c = $("exp-card"); if (c) c.innerHTML = `<h2>Exportar para contador</h2><p class="err">No se pudo cargar. Revisa tu internet y vuelve a abrir Ajustes.</p>`; });
-  setTimeout(() => { const b = $("rules-now"); if (b) b.onclick = () => publicarReglas(b, $("rules-now-out")); const bv = $("bit-ver"); if (bv) bv.onclick = () => verBitacora($("bit-out")); bindContador(); });
-  $("panel").innerHTML = contadorCard() + `<div class="card"><h2>Reglas de seguridad</h2><p class="muted">Publica las reglas de tu base de datos sin copiar y pegar. Úsalo cuando Claude te avise de un cambio.</p><button class="btn" type="button" id="rules-now">Publicar reglas ahora</button><p id="rules-now-out" hidden></p></div>
+  setTimeout(() => { const b = $("rules-now"); if (b) b.onclick = () => publicarReglas(b, $("rules-now-out"), $("rules-frase")?.value); const bv = $("bit-ver"); if (bv) bv.onclick = () => verBitacora($("bit-out")); bindContador(); });
+  $("panel").innerHTML = contadorCard() + `<div class="card"><h2>Reglas de seguridad</h2><p class="muted">Activas: versión ${RULES_CUR ?? "?"}. En esta app: versión ${RULES_V}. Publica solo cuando hayas autorizado esa etapa. Para evitar accidentes, escribe la frase <b>${fraseReglas()}</b> y toca Publicar.</p><label for="rules-frase">Frase de confirmación<input id="rules-frase" autocomplete="off" autocapitalize="characters" placeholder="${fraseReglas()}"></label><button class="btn" type="button" id="rules-now">Publicar reglas</button><p id="rules-now-out" hidden></p></div>
   <div class="card"><h2>Historial de cambios de dinero</h2><p class="muted">Cada alta, cambio o borrado de préstamos, pagos e inversiones queda anotado aquí con quién lo hizo y cuándo. Nadie lo puede editar ni borrar desde la app.</p><button class="btn" type="button" id="bit-ver">Ver los últimos 50</button><div id="bit-out"></div></div>
   <div class="card"><h2>Valores sugeridos</h2><p class="muted">Tu equipo los verá ya puestos al cotizar. Pueden ajustarlos en cada cotización.</p>
     <form id="ft" novalidate>
