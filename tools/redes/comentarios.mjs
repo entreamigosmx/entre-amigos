@@ -2,6 +2,7 @@
 // Uso: node tools/redes/comentarios.mjs leer [slug]     -> muestra comentarios y respuestas en el log (no guarda nada)
 //      node tools/redes/comentarios.mjs responder       -> publica las respuestas pendientes de data/respuestas.json
 // data/respuestas.json: [{ "red": "ig"|"fb", "id": "<id del comentario>", "texto": "...", "respondido": null }]
+// Para quitar una respuesta ya publicada: agregar "borrar": true a su entrada (usa respuestaId).
 // Solo se agregan respuestas que el dueño aprobó.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -13,7 +14,7 @@ const leeJSON = (p, d) => existsSync(p) ? JSON.parse(readFileSync(p, 'utf8')) : 
 async function graph(ruta, params = {}, metodo = 'GET') {
   const url = new URL(GRAPH + ruta);
   const opt = { method: metodo };
-  if (metodo === 'GET') Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+  if (metodo !== 'POST') Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
   else opt.body = new URLSearchParams(params);
   const j = await (await fetch(url, opt)).json();
   if (j.error) throw new Error(`Meta respondió: ${j.error.message} (código ${j.error.code})`);
@@ -31,6 +32,7 @@ const linea = s => String(s || '').replace(/\s+/g, ' ').trim();
 
 async function leer(soloSlug) {
   if (soloSlug && soloSlug.startsWith('listado')) return listado(Number(soloSlug.split(':')[1]) || 200);
+  if (soloSlug && soloSlug.startsWith('likes')) return likes(Number(soloSlug.split(':')[1]) || 50);
   if (soloSlug && soloSlug.startsWith('recientes')) return recientes(Number(soloSlug.split(':')[1]) || 50);
   const token = process.env.META_TOKEN;
   if (!token) throw new Error('Falta META_TOKEN.');
@@ -120,15 +122,55 @@ async function recientes(n = 50) {
   console.log(`\nTOTAL sin responder: ${pend}`);
 }
 
+// Like de la página a los comentarios de otras personas en las últimas n publicaciones de Facebook.
+// (Instagram no permite dar like a comentarios por API.)
+async function likes(n = 50) {
+  const token = process.env.META_TOKEN;
+  if (!token) throw new Error('Falta META_TOKEN.');
+  const { pagina } = await cuentas(token);
+  const pt = pagina.access_token;
+  const posts = [];
+  let params = { fields: 'id,created_time', limit: 50, access_token: pt };
+  while (posts.length < n) {
+    const r = await graph(`/${pagina.id}/posts`, params);
+    posts.push(...r.data);
+    if (!r.paging?.cursors?.after || !r.data.length) break;
+    params = { ...params, after: r.paging.cursors.after };
+  }
+  let dados = 0, ya = 0, fallas = 0, total = 0;
+  for (const p of posts.slice(0, n)) {
+    let data = [];
+    try { ({ data } = await graph(`/${p.id}/comments`, { fields: 'id,from,message,user_likes,comments{id,from,message,user_likes}', filter: 'toplevel', limit: 100, access_token: pt })); } catch (e) { console.log('ERROR', p.id, e.message); continue; }
+    const todos = data.flatMap(c => [c, ...(c.comments?.data || [])]).filter(c => c.from?.id !== pagina.id);
+    for (const c of todos) {
+      total++;
+      if (c.user_likes) { ya++; continue; }
+      try { await graph(`/${c.id}/likes`, { access_token: pt }, 'POST'); dados++; console.log(`Like ${p.created_time.slice(0, 10)} ${c.from?.name || ''}: ${linea(c.message).slice(0, 60)}`); }
+      catch (e) { fallas++; console.log(`ERROR like ${c.id}: ${e.message}`); }
+    }
+  }
+  console.log(`\nFACEBOOK: ${posts.length} publicaciones, ${total} comentarios de otros, ${dados} likes nuevos, ${ya} ya tenían like, ${fallas} errores`);
+  if (fallas) process.exitCode = 1;
+}
+
 async function responder() {
   const token = process.env.META_TOKEN;
   if (!token) throw new Error('Falta META_TOKEN.');
   const p = resolve(RAIZ, 'data/respuestas.json');
   const lista = leeJSON(p, []);
   const pend = lista.filter(x => !x.respondido);
-  if (!pend.length) { console.log('No hay respuestas pendientes.'); return; }
+  const quitar = lista.filter(x => x.borrar && x.respuestaId && !x.borrado);
+  if (!pend.length && !quitar.length) { console.log('No hay respuestas pendientes.'); return; }
   const { pagina } = await cuentas(token);
   let fallas = 0;
+  // Respuestas ya publicadas que el dueño pidió quitar ("borrar": true): se borran por su respuestaId.
+  for (const x of quitar) {
+    try {
+      await graph(`/${x.respuestaId}`, { access_token: x.red === 'ig' ? token : pagina.access_token }, 'DELETE');
+      x.borrado = new Date().toISOString();
+      console.log(`Borrada ${x.red} ${x.respuestaId}`);
+    } catch (e) { fallas++; console.log(`ERROR al borrar ${x.red} ${x.respuestaId}: ${e.message}`); }
+  }
   for (const x of pend) {
     try {
       const r = x.red === 'ig'
