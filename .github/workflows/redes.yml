@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       slug:
-        description: "Auto (slug de data/autos.json). 'verificar' = probar conexión; 'disponibles' = historias de Disponibles; 'comentarios' = leer comentarios (fotos = slug opcional); 'responder' = publicar respuestas aprobadas de data/respuestas.json; 'reel' = publicar el reel de redes/reels/<fotos> (video.mp4, portada.jpg, texto.txt)."
+        description: "Auto (slug de data/autos.json). 'verificar' = probar conexión; 'disponibles' = historias de Disponibles; 'comentarios' = leer comentarios (fotos = slug opcional); 'responder' = publicar respuestas aprobadas de data/respuestas.json; 'reel' = publicar el reel de redes/reels/<fotos> (video.mp4, portada.jpg, texto.txt); 'historias' = publicar en orden las historia-NN.jpg de redes/historias/<fotos>."
         required: true
       precio:
         description: "Mostrar precio en la portada"
@@ -58,6 +58,12 @@ jobs:
           git commit -m "Redes: respuestas a comentarios" || echo "sin cambios"
           git push
           [ -z "$FALLA" ]
+      - name: Publicar historias sueltas
+        if: inputs.slug == 'historias'
+        env: { META_TOKEN: "${{ secrets.META_TOKEN }}", META_PAGE_ID: "${{ vars.META_PAGE_ID }}", SOLO: "${{ inputs.solo }}", CARPETA: "${{ inputs.fotos }}" }
+        run: |
+          export RAW_REF=$(git rev-parse HEAD)
+          [ "$SOLO" = "ninguno" ] || node tools/redes/publicar.mjs historias "redes/historias/$CARPETA"
       - name: Publicar reel
         if: inputs.slug == 'reel'
         env: { META_TOKEN: "${{ secrets.META_TOKEN }}", META_PAGE_ID: "${{ vars.META_PAGE_ID }}", SOLO: "${{ inputs.solo }}", REEL: "${{ inputs.fotos }}" }
@@ -98,7 +104,7 @@ jobs:
           export RAW_REF=$(git rev-parse HEAD)
           [ "$SOLO" = "ninguno" ] || node tools/redes/publicar.mjs historias redes/destacadas "${GRUPOS:-servicios,ubicacion,resenas}"
       - name: Preparar portada, fotos y textos
-        if: ${{ !contains(fromJSON('["verificar","disponibles","destacadas","comentarios","responder","reel"]'), inputs.slug) }}
+        if: ${{ !contains(fromJSON('["verificar","disponibles","destacadas","comentarios","responder","reel","historias"]'), inputs.slug) }}
         env: { SLUG: "${{ inputs.slug }}", FOTOS: "${{ inputs.fotos }}", PRECIO: "${{ inputs.precio }}", TACHADO: "${{ inputs.tachado }}", PORTADA: "${{ inputs.portada }}" }
         run: |
           ARGS=""; [ "$PRECIO" = "true" ] || ARGS="--sin-precio"; [ "$TACHADO" = "false" ] && ARGS="$ARGS --sin-tachado"; [ -n "$PORTADA" ] && ARGS="$ARGS --portada $PORTADA"; [ -n "$FOTOS" ] && ARGS="$ARGS --fotos $FOTOS"
@@ -110,14 +116,14 @@ jobs:
           git push
           echo "RAW_REF=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Publicar
-        if: ${{ !contains(fromJSON('["verificar","disponibles","destacadas","comentarios","responder","reel"]'), inputs.slug) && inputs.solo != 'ninguno' }}
+        if: ${{ !contains(fromJSON('["verificar","disponibles","destacadas","comentarios","responder","reel","historias"]'), inputs.slug) && inputs.solo != 'ninguno' }}
         env: { META_TOKEN: "${{ secrets.META_TOKEN }}", META_PAGE_ID: "${{ vars.META_PAGE_ID }}", SLUG: "${{ inputs.slug }}", SOLO: "${{ inputs.solo }}", HISTORIA: "${{ inputs.historia }}" }
         run: |
           ARGS=""; [ "$SOLO" = "ambos" ] || ARGS="--solo $SOLO"
           node tools/redes/publicar.mjs publicar "$SLUG" $ARGS
           [ "$SOLO" = "fb" ] || [ "$HISTORIA" != "true" ] || node tools/redes/publicar.mjs historias "fotos/$SLUG/redes"
       - name: Guardar registro
-        if: ${{ always() && !contains(fromJSON('["verificar","disponibles","destacadas","comentarios","responder","reel"]'), inputs.slug) && inputs.solo != 'ninguno' }}
+        if: ${{ always() && !contains(fromJSON('["verificar","disponibles","destacadas","comentarios","responder","reel","historias"]'), inputs.slug) && inputs.solo != 'ninguno' }}
         env: { SLUG: "${{ inputs.slug }}" }
         run: |
           git add data/redes.json 2>/dev/null || true
