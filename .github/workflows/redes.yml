@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       slug:
-        description: "Auto (slug de data/autos.json). 'verificar' = probar conexión; 'disponibles' = historias de Disponibles; 'comentarios' = leer comentarios (fotos = slug opcional); 'responder' = publicar respuestas aprobadas de data/respuestas.json; 'reel' = publicar el reel de redes/reels/<fotos> (video.mp4, portada.jpg, texto.txt); 'historias' = publicar en orden las historia-NN.jpg de redes/historias/<fotos>."
+        description: "Auto (slug de data/autos.json). 'verificar' = probar conexión; 'disponibles' = historias de Disponibles; 'comentarios' = leer comentarios (fotos = slug opcional); 'responder' = publicar respuestas aprobadas de data/respuestas.json; 'reel' = publicar el reel de redes/reels/<fotos> (video.mp4, portada.jpg, texto.txt); 'historias' = publicar en orden las historia-NN.jpg o .mp4 de redes/historias/<fotos>."
         required: true
       precio:
         description: "Mostrar precio en la portada"
