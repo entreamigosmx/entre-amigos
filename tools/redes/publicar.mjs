@@ -204,16 +204,18 @@ async function publicar(slug, { solo, forzar } = {}) {
   writeFileSync(regPath, JSON.stringify(reg, null, 1) + '\n');
 }
 
-// Historias de Instagram con las imágenes historia-*.jpg de una carpeta del repo (p. ej. redes/disponibles).
+// Historias de Instagram con las imágenes historia-*.jpg (o videos historia-*.mp4) de una carpeta del repo (p. ej. redes/disponibles).
 async function historias(dirRel, prefijos = 'historia') {
   const token = process.env.META_TOKEN, ref = process.env.RAW_REF;
   if (!token || !ref) throw new Error('Faltan META_TOKEN o RAW_REF.');
-  const imgs = readdirSync(resolve(RAIZ, dirRel)).filter(n => new RegExp(`^(${prefijos.split(',').join('|')})-\\d+\\.jpg$`).test(n)).sort();
+  const imgs = readdirSync(resolve(RAIZ, dirRel)).filter(n => new RegExp(`^(${prefijos.split(',').join('|')})-\\d+\\.(jpg|mp4)$`).test(n)).sort();
   if (!imgs.length) throw new Error(`No hay historias en ${dirRel}`);
   const { ig } = await cuentas(token);
   for (const n of imgs) {
-    const c = await graph(`/${ig.id}/media`, { image_url: `https://raw.githubusercontent.com/${REPO}/${ref}/${dirRel}/${n}`, media_type: 'STORIES', access_token: token });
-    for (let i = 0; i < 30; i++) {
+    const src = `https://raw.githubusercontent.com/${REPO}/${ref}/${dirRel}/${n}`;
+    const esVideo = n.endsWith('.mp4');
+    const c = await graph(`/${ig.id}/media`, { [esVideo ? 'video_url' : 'image_url']: src, media_type: 'STORIES', access_token: token });
+    for (let i = 0; i < (esVideo ? 60 : 30); i++) {
       const st = await graph(`/${c.id}`, { fields: 'status_code', access_token: token }, 'GET');
       if (st.status_code === 'FINISHED') break;
       if (st.status_code === 'ERROR') throw new Error(`Instagram no pudo procesar ${n}`);
