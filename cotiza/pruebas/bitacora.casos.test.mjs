@@ -1,6 +1,8 @@
 // Casos difíciles de la bitácora (reglas v8), con las mismas funciones que usa la app (cotiza/bitacora.js):
 // concurrencia, pagos duplicados, pérdida de conexión y compatibilidad entre versiones de la app.
-// Incluye el DIAGNÓSTICO de I-6 (pagos que se pierden con dos personas a la vez) y de I-4 (duplicados).
+// Las pruebas "REPRODUCE" muestran el error con la forma ANTERIOR de la app (v94 y antes; hoy en producción v93):
+// deben seguir pasando, porque prueban que el error existía. Que ya quedó corregido en la app lo prueban
+// pagos.casos.test.mjs (funciones de la app) y pagos.e2e.test.mjs (la app en el navegador).
 // Solo datos ficticios, en el emulador. Correr: npm run test:reglas
 import { readFileSync } from "node:fs";
 import { test, before, after, beforeEach } from "node:test";
@@ -34,31 +36,17 @@ test("concurrencia: 5 pagos al mismo tiempo desde 5 'dispositivos': se guardan l
   assert.equal((await todos()).length, 5);
 });
 
-test("DIAGNÓSTICO I-6 (hoy): quitar un pago con la copia local del celular borra también un pago que entró desde otro dispositivo", async () => {
+test("REPRODUCE I-6 (forma anterior): quitar un pago con la copia local del celular borra también un pago que entró desde otro dispositivo", async () => {
   // El iPhone del dueño ve [P1, P2]. Mientras, otro dispositivo confirma un comprobante (P3).
   const vista = (await leer("prestamos", "p1")).pagos;
   await guardarCambio(FS, adm(), "prestamos", "p1", { pagos: junta(P(3)) }, ON);
   // "Quitar P2" como lo hace hoy la app: manda la lista calculada con su copia vieja.
   await guardarCambio(FS, adm(), "prestamos", "p1", { pagos: vista.filter((_, k) => k !== 1) }, ON);
   const quedo = (await leer("prestamos", "p1")).pagos.map((x) => x.monto);
-  assert.deepEqual(quedo, [1000], "hoy se pierde P3 (confirma el hallazgo I-6)");
+  assert.deepEqual(quedo, [1000], "con la forma anterior se pierde P3 (confirma el hallazgo I-6)");
   // Con la bitácora el pago perdido queda registrado y se puede recuperar.
   const B = await todos();
   assert.ok(B.some((e) => e.antes.pagos.some((x) => x.monto === 3000) && !e.despues.pagos.some((x) => x.monto === 3000)), "la bitácora muestra cuándo y quién quitó P3");
-});
-
-test("PROPUESTA I-6: quitar por su identificador (reg) dentro de la transacción no pierde el pago que entró en medio", async () => {
-  const quitarPorReg = (reg) => (a) => (a || []).filter((x) => x.reg !== reg);
-  await guardarCambio(FS, adm(), "prestamos", "p1", { pagos: junta(P(3)) }, ON);
-  await guardarCambio(FS, adm(), "prestamos", "p1", { pagos: quitarPorReg(P(2).reg) }, ON);
-  assert.deepEqual((await leer("prestamos", "p1")).pagos.map((x) => x.monto), [1000, 3000]);
-  // Corregir por reg tampoco pisa lo nuevo.
-  const corregirPorReg = (reg, c) => (a) => (a || []).map((x) => (x.reg === reg ? { ...x, ...c } : x));
-  await Promise.all([
-    guardarCambio(FS, adm(), "prestamos", "p1", { pagos: corregirPorReg(P(1).reg, { monto: 1100 }) }, ON),
-    guardarCambio(FS, adm(), "prestamos", "p1", { pagos: junta(P(4)) }, ON),
-  ]);
-  assert.deepEqual((await leer("prestamos", "p1")).pagos.map((x) => x.monto).sort(), [1100, 3000, 4000]);
 });
 
 // ---------------- Duplicados ----------------
@@ -74,20 +62,12 @@ test("duplicados válidos: dos pagos distintos con el mismo monto y la misma fec
   assert.equal((await leer("prestamos", "p1")).pagos.filter((x) => x.monto === 3000).length, 2, "no se deben bloquear: el dueño confirmó casos válidos");
 });
 
-test("DIAGNÓSTICO I-4 (hoy): un comprobante sin 'reg' confirmado dos veces agrega dos pagos", async () => {
-  // Como la app hoy: pg.reg = c.reg || ahora. Si el comprobante no trae reg, cada confirmación crea uno distinto.
+test("REPRODUCE I-4 (forma anterior): un comprobante sin 'reg' confirmado dos veces agrega dos pagos", async () => {
+  // Como la app antes: pg.reg = c.reg || ahora. Si el comprobante no trae reg, cada confirmación crea uno distinto.
   const confirmar = (ahora) => ({ monto: 2500, fecha: "2026-12-05", reg: ahora, regPor: "adm", nota: "Avisado por el cliente" });
   await guardarCambio(FS, adm(), "prestamos", "p1", { pagos: junta(confirmar("2026-12-05T10:00:00.000Z")) }, ON);
   await guardarCambio(FS, adm(), "prestamos", "p1", { pagos: junta(confirmar("2026-12-05T10:00:03.000Z")) }, ON);
   assert.equal((await leer("prestamos", "p1")).pagos.filter((x) => x.monto === 2500).length, 2, "confirma el hallazgo I-4");
-});
-
-test("PROPUESTA I-4: el pago guarda el id del comprobante (cid) y no se agrega otro con el mismo cid", async () => {
-  const unaVez = (pg) => (a) => ((a || []).some((x) => x.cid && x.cid === pg.cid) ? a : [...(a || []), pg]);
-  const pg = (t) => ({ monto: 2500, fecha: "2026-12-05", reg: t, regPor: "adm", cid: "comp123" });
-  await guardarCambio(FS, adm(), "prestamos", "p1", { pagos: unaVez(pg("t1")) }, ON);
-  await guardarCambio(FS, adm(), "prestamos", "p1", { pagos: unaVez(pg("t2")) }, ON);
-  assert.equal((await leer("prestamos", "p1")).pagos.filter((x) => x.cid === "comp123").length, 1);
 });
 
 // ---------------- Pérdida de conexión ----------------

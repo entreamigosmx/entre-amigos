@@ -256,9 +256,10 @@ service cloud.firestore {
         && getAfter(bit(b)).data.antes == (resource == null ? null : resource.data)
         && getAfter(bit(b)).data.despues == request.resource.data;
     }
-    // Borrado: requiere el registro "b_<col>_<id>" con la copia completa de lo que se borra.
+    // Borrado: requiere el registro "b_<col>_<id>_<último registro del documento>" con la copia completa de lo que
+    // se borra. Incluye el último registro para que un documento restaurado y vuelto a borrar tenga su propio registro.
     function borradoConBitacora(col, id) {
-      let b = 'b_' + col + '_' + id;
+      let b = 'b_' + col + '_' + id + '_' + resource.data.get('bit', '0');
       return !exists(bit(b)) && existsAfter(bit(b))
         && getAfter(bit(b)).data.col == col && getAfter(bit(b)).data.doc == id
         && getAfter(bit(b)).data.antes == resource.data && getAfter(bit(b)).data.despues == null;
@@ -273,7 +274,8 @@ service cloud.firestore {
         && request.resource.data.doc is string && request.resource.data.doc.size() > 0 && request.resource.data.doc.size() <= 100
         && request.resource.data.accion in ['crear', 'cambiar', 'borrar']
         && (request.resource.data.accion == 'borrar'
-              ? (b == 'b_' + request.resource.data.col + '_' + request.resource.data.doc
+              ? (b == 'b_' + request.resource.data.col + '_' + request.resource.data.doc + '_'
+                      + get(/databases/$(database)/documents/$(request.resource.data.col)/$(request.resource.data.doc)).data.get('bit', '0')
                  && request.resource.data.despues == null
                  && exists(/databases/$(database)/documents/$(request.resource.data.col)/$(request.resource.data.doc))
                  && !existsAfter(/databases/$(database)/documents/$(request.resource.data.col)/$(request.resource.data.doc)))

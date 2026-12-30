@@ -25,5 +25,23 @@ test("ni arrayUnion ni deleteField en cambios financieros (el resultado exacto s
 });
 test("se usan los tres caminos con bitácora", () => {
   for (const f of ["fUpd(", "fAdd(", "fDel("]) assert.ok(app.split(f).length > 2, f);
-  assert.ok(app.includes('import { guardarCambio, crearRegistro, borrarRegistro'));
+  assert.ok(/import \{ guardarCambio, guardarVarios, crearRegistro, borrarRegistro\b/.test(app));
+});
+// I-6: ningún cambio a un préstamo existente manda una lista de pagos calculada con la copia del celular.
+// Todos usan las funciones de pagos.js, que se aplican dentro de la transacción sobre la lista actual.
+test("I-6: todo cambio de pagos en un préstamo existente usa pagos.js (nunca una lista armada con la copia local)", () => {
+  const OK = /pagos: (agregaPagos|quitaPago|quitaUltimo|cambiaPago|reemplazaPago)\(/;
+  const malas = lineas.map((l, i) => [i + 1, l]).filter(([, l]) => /f(Upd|Varios)\(|cambios: /.test(l) && /\bpagos: /.test(l) && !OK.test(l));
+  assert.deepEqual(malas.map(([n, l]) => n + ": " + l.trim().slice(0, 140)), []);
+  // Y ya no queda ninguna de las formas anteriores.
+  for (const viejo of ["(p.pagos || []).filter((_, k) => k !== Number(i))", "p.pagos.slice(0, -1)", "pagos[Number(i)] = x", ".filter((_, j) => j !== R.i).concat(nuevos)", "{ pagos: junta("])
+    assert.ok(!app.includes(viejo), "queda: " + viejo);
+});
+test("I-6 (misma clase): la lista de préstamos de una inversión (pids) también se calcula con la lista actual", () => {
+  const malas = lineas.filter((l) => /fUpd\("inversiones"/.test(l) && /pids: (\[|\(m)/.test(l));
+  assert.deepEqual(malas.map((l) => l.trim().slice(0, 140)), []);
+});
+test("I-4: el comprobante se confirma en la misma transacción que su pago (ya no hay updateDoc suelto a comprobantes con estado confirmado)", () => {
+  assert.ok(!/updateDoc\(doc\(db, "comprobantes", [^)]+\), \{ estado: "confirmado"/.test(app));
+  assert.ok(app.includes('cid: c.id') && app.includes('juntoComprobante('));
 });
