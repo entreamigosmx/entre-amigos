@@ -1812,7 +1812,7 @@ function bindPrestamoInv(p) {
   P.querySelectorAll("[data-pinv]").forEach((b) => (b.onclick = () => { PINV = PINV === b.dataset.pinv ? "" : b.dataset.pinv; vPrestamos(); }));
   P.querySelectorAll("[data-pinvq]").forEach((b) => (b.onclick = async () => {
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez: su inversión sigue, solo queda sin colocar"; return; }
-    const m = INVS.find((x) => x.id === b.dataset.pinvq); if (m) await fUpd("inversiones", m.id, { pids: (m.pids || []).filter((x) => x !== p.id) });
+    const m = INVS.find((x) => x.id === b.dataset.pinvq); if (m) await fUpd("inversiones", m.id, { pids: (a) => (a || []).filter((x) => x !== p.id) });
   }));
   P.querySelectorAll("form[data-pinvf]").forEach((f) => (f.onsubmit = async (ev) => {
     ev.preventDefault(); const g = (n) => f.querySelector(`[name=${n}]`).value, er = f.querySelector(".err"), id = f.dataset.pinvf.split(":")[1];
@@ -1840,7 +1840,7 @@ function bindPrestamoInv(p) {
   f.onsubmit = async (ev) => {
     ev.preventDefault(); const g = (n) => f.querySelector(`[name=${n}]`).value, er = f.querySelector(".err");
     try {
-      if (usar.value) { const m = INVS.find((x) => x.id === usar.value); await fUpd("inversiones", m.id, { pids: [...new Set([...(m.pids || []), p.id])] }); }
+      if (usar.value) { const m = INVS.find((x) => x.id === usar.value); await fUpd("inversiones", m.id, { pids: (a) => [...new Set([...(a || []), p.id])] }); }
       else {
         const k = sel.value, u = USERS.find((x) => x.uid === k), ex = INVS.find((m) => persKey(m) === k) || ENT.find((m) => persKey(m) === k) || Object.values(REP).flatMap((r) => r.participantes || []).find((x) => persKey(x) === k);
         const nombre = u ? u.nombre || u.email : ex ? ex.nombre || persName(ex) : g("nombre").trim(), uid = u ? u.uid : ex ? ex.uid || "" : "";
@@ -2058,8 +2058,8 @@ function bindInversiones() {
         const d = { monto: num(val(el, "m").value), tasa: num(val(el, "t").value), fecha: val(el, "f").value, conv: true, editado: new Date().toISOString() };
         const ex = val(el, "ex")?.checked ? val(el, "ex").value : "", link = val(el, "link")?.value || "";
         let aid = link || ex;
-        if (link) { const m = INVS.find((x) => x.id === link); await fUpd("inversiones", link, { pids: [...new Set([...(m?.pids || []), q.p.id])] }); }
-        else if (ex) { const m = INVS.find((x) => x.id === ex); await fUpd("inversiones", ex, { ...d, pids: [...new Set([...(m?.pids || []), q.p.id])] }); }
+        if (link) { const m = INVS.find((x) => x.id === link); await fUpd("inversiones", link, { pids: (a) => [...new Set([...(a || []), q.p.id])] }); }
+        else if (ex) { const m = INVS.find((x) => x.id === ex); await fUpd("inversiones", ex, { ...d, pids: (a) => [...new Set([...(a || []), q.p.id])] }); }
         else { const ref = await fAdd("inversiones", { uid: q.x.uid || "", nombre: q.nombre, tipo: "aporte", ...d, pids: [q.p.id], reg: new Date().toISOString() }); aid = ref.id; }
         (porPres[q.p.id] = porPres[q.p.id] || []).push({ i: q.i, aid });
       }

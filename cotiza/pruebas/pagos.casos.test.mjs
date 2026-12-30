@@ -283,3 +283,12 @@ test("pagos.js: ubicaPago avisa si el pago ya no está o cambió; agregaPagos no
   assert.equal(agregaPagos({ ...P(3), cid: "c" }, { ...P(4), cid: "c" }, P(1))(L).length, 3);
   assert.deepEqual(quitaUltimo([])(L), L);
 });
+
+test("I-6 (misma clase) inversiones: ligar la inversión a dos préstamos al mismo tiempo deja los dos; quitar uno no borra el otro", async () => {
+  await seed((db) => setDoc(doc(db, "inversiones", "i1"), { uid: "", nombre: "Inversionista Ficticio", tipo: "aporte", monto: 10000, tasa: 2, fecha: "2026-10-01", pids: ["p0"] }));
+  const liga = (id) => guardarCambio(FS, adm(), "inversiones", "i1", { pids: (a) => [...new Set([...(a || []), id])] }, ON);
+  await Promise.all([liga("p1"), liga("p2")]);
+  assert.deepEqual((await leer("inversiones", "i1")).pids.sort(), ["p0", "p1", "p2"]);
+  await Promise.all([guardarCambio(FS, adm(), "inversiones", "i1", { pids: (a) => (a || []).filter((x) => x !== "p0") }, ON), liga("p3")]);
+  assert.deepEqual((await leer("inversiones", "i1")).pids.sort(), ["p1", "p2", "p3"]);
+});

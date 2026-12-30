@@ -37,6 +37,10 @@ test("I-6: todo cambio de pagos en un préstamo existente usa pagos.js (nunca un
   for (const viejo of ["(p.pagos || []).filter((_, k) => k !== Number(i))", "p.pagos.slice(0, -1)", "pagos[Number(i)] = x", ".filter((_, j) => j !== R.i).concat(nuevos)", "{ pagos: junta("])
     assert.ok(!app.includes(viejo), "queda: " + viejo);
 });
+test("I-6 (misma clase): la lista de préstamos de una inversión (pids) también se calcula con la lista actual", () => {
+  const malas = lineas.filter((l) => /fUpd\("inversiones"/.test(l) && /pids: (\[|\(m)/.test(l));
+  assert.deepEqual(malas.map((l) => l.trim().slice(0, 140)), []);
+});
 test("I-4: el comprobante se confirma en la misma transacción que su pago (ya no hay updateDoc suelto a comprobantes con estado confirmado)", () => {
   assert.ok(!/updateDoc\(doc\(db, "comprobantes", [^)]+\), \{ estado: "confirmado"/.test(app));
   assert.ok(app.includes('cid: c.id') && app.includes('juntoComprobante('));
