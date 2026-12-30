@@ -113,7 +113,7 @@ test(`administrador (${V7 ? "reglas v7: sin bitácora" : "reglas v8: con bitáco
   if (!V7) {
     const B = await bitacora(), b = B.find((x) => x.accion === "borrar");
     assert.deepEqual(b.antes, d, "la copia del borrado es el préstamo completo");
-    assert.equal(b.despues, null); assert.equal(b.id, "b_prestamos_pr1prueba01");
+    assert.equal(b.despues, null); assert.equal(b.id, "b_prestamos_pr1prueba01_" + d.bit, "el borrado lleva el último registro del préstamo");
     revisaCadena(B, "pr1prueba01", null);
   }
   assert.deepEqual(r.errores, []);
@@ -121,7 +121,7 @@ test(`administrador (${V7 ? "reglas v7: sin bitácora" : "reglas v8: con bitáco
   await r.ctx.close();
 });
 
-test(`colaborador (${V7 ? "v7" : "v8"}): registra un pago en su préstamo y queda a su nombre en la bitácora`, async () => {
+test(`colaborador (${V7 ? "reglas v7: sin bitácora, como hoy en producción" : "reglas v8: queda a su nombre en la bitácora"}): registra un pago en su préstamo`, async () => {
   await sembrar(V7 ? 7 : 8);
   const r = await abrir(COL), p = r.p;
   await p.locator('#tabs [data-t="prestamos"]').click();

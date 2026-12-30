@@ -43,23 +43,54 @@ export function aplicar(antes, cambios) {
 
 const rnd = () => Math.random().toString(36).slice(2, 8);
 export const idBitacora = (col, id, ahora = Date.now()) => `${col}_${id}_${ahora.toString(36)}${rnd()}`;
-export const idBorrado = (col, id) => `b_${col}_${id}`;
+export const idBorrado = (col, id, ultimo) => `b_${col}_${id}_${ultimo || "0"}`;
 
 // fs = módulo de firestore (doc, collection, runTransaction, serverTimestamp); db = base; uid = quien escribe.
 // conBitacora = false mientras las reglas activas sean anteriores a v8 (se guarda igual, sin registro).
-export async function guardarCambio(fs, db, col, id, cambios, { uid, conBitacora }) {
-  const ref = fs.doc(db, col, id);
+// Aun sin bitácora, el cambio se calcula y se guarda DENTRO de una transacción, sobre lo que hay en la base.
+export async function guardarCambio(fs, db, col, id, cambios, op) {
+  const [r] = await guardarVarios(fs, db, [{ col, id, cambios }], op);
+  return r;
+}
+
+// Varios cambios en UNA transacción (todos o ninguno), cada documento con su propio registro.
+// ops = [{ col, id, cambios }]; `cambios` puede ser un objeto (ver aplicar) o una función (antes) => objeto,
+// o null si ya no hay nada que cambiar en ese documento.
+// junto = [{ ref, valida(datos), cambios }]: otros documentos (no financieros, p. ej. el comprobante) que se leen y
+// actualizan en la misma transacción. `valida` puede lanzar un error para cancelar todo, o regresar false para no
+// tocar ese documento.
+export async function guardarVarios(fs, db, ops, { uid, conBitacora, junto = [] } = {}) {
   return reintenta(() => fs.runTransaction(db, async (tx) => {
-    const s = await tx.get(ref);
-    if (!s.exists()) throw Object.assign(new Error("Ese registro ya no existe"), { code: "not-found" });
-    const antes = s.data();
-    const despues = aplicar(antes, cambios);
-    if (!conBitacora) { tx.set(ref, despues); return despues; }
-    const b = idBitacora(col, id);
-    despues.bit = b;
-    tx.set(ref, despues);
-    tx.set(fs.doc(db, "bitacora", b), { col, doc: id, accion: "cambiar", antes, despues, por: uid, fecha: fs.serverTimestamp() });
-    return despues;
+    const refs = ops.map((o) => fs.doc(db, o.col, o.id));
+    const snaps = [];
+    for (const r of refs) snaps.push(await tx.get(r));
+    const jsnaps = [];
+    for (const j of junto) jsnaps.push(await tx.get(j.ref));
+    const salida = [];
+    const escribir = [];
+    ops.forEach((o, k) => {
+      const s = snaps[k];
+      if (!s.exists()) throw Object.assign(new Error("Ese registro ya no existe"), { code: "not-found" });
+      const antes = s.data();
+      const c = typeof o.cambios === "function" ? o.cambios(antes) : o.cambios;
+      if (!c) { salida.push(antes); return; }
+      const despues = aplicar(antes, c);
+      escribir.push([refs[k], o, antes, despues]);
+      salida.push(despues);
+    });
+    const jesc = [];
+    junto.forEach((j, k) => { const d = jsnaps[k].exists() ? jsnaps[k].data() : null; if (j.valida && j.valida(d) === false) return; jesc.push(j); });
+    // Todas las lecturas van antes que las escrituras (así lo pide Firestore).
+    for (const [ref, o, antes, despues] of escribir) {
+      if (conBitacora) {
+        const b = idBitacora(o.col, o.id);
+        despues.bit = b;
+        tx.set(fs.doc(db, "bitacora", b), { col: o.col, doc: o.id, accion: "cambiar", antes, despues, por: uid, fecha: fs.serverTimestamp() });
+      }
+      tx.set(ref, despues);
+    }
+    for (const j of jesc) tx.update(j.ref, j.cambios);
+    return salida;
   }));
 }
 
@@ -76,16 +107,54 @@ export async function crearRegistro(fs, db, col, datos, { uid, conBitacora }) {
   return ref;
 }
 
-// Borrar: el registro "b_<col>_<id>" guarda la copia completa (sirve también de papelera).
+// Borrar: el registro "b_<col>_<id>_<último registro del documento>" guarda la copia completa (sirve de papelera).
+// Lleva el último registro del documento para que, si se restaura y se vuelve a borrar, el nuevo borrado tenga
+// su propio registro (la bitácora no se sobrescribe nunca).
 export async function borrarRegistro(fs, db, col, id, { uid, conBitacora }) {
   const ref = fs.doc(db, col, id);
   if (!conBitacora) return fs.deleteDoc(ref);
   return reintenta(() => fs.runTransaction(db, async (tx) => {
     const s = await tx.get(ref);
     if (!s.exists()) return;
-    tx.set(fs.doc(db, "bitacora", idBorrado(col, id)), { col, doc: id, accion: "borrar", antes: s.data(), despues: null, por: uid, fecha: fs.serverTimestamp() });
+    tx.set(fs.doc(db, "bitacora", idBorrado(col, id, s.data().bit)), { col, doc: id, accion: "borrar", antes: s.data(), despues: null, por: uid, fecha: fs.serverTimestamp() });
     tx.delete(ref);
   }));
+}
+
+// Restaurar con el MISMO id un documento borrado (p. ej. desde la copia de su registro de borrado).
+// Queda como una alta nueva en la bitácora. Si el documento ya existe, no se toca. Sin pantalla en la app:
+// es la herramienta del plan de recuperación.
+export async function restaurarRegistro(fs, db, col, id, datos, { uid, conBitacora }) {
+  const ref = fs.doc(db, col, id);
+  return reintenta(() => fs.runTransaction(db, async (tx) => {
+    const s = await tx.get(ref);
+    if (s.exists()) throw Object.assign(new Error("Ese registro ya existe"), { code: "already-exists" });
+    const d = { ...datos };
+    delete d.bit;
+    if (conBitacora) {
+      const b = idBitacora(col, id);
+      d.bit = b;
+      tx.set(fs.doc(db, "bitacora", b), { col, doc: id, accion: "crear", antes: null, despues: d, por: uid, fecha: fs.serverTimestamp() });
+    }
+    tx.set(ref, d);
+    return d;
+  }));
+}
+
+// Escribe con el modo que crees que aceptan las reglas (o.conBitacora). Si las reglas lo rechazan, prueba UNA vez el
+// otro modo: sirve cuando config/reglas no se pudo leer o quedó atrasado (p. ej. se publicaron otras reglas con la
+// app abierta). Las reglas deciden: con v8 un cambio financiero sin registro siempre se rechaza. Con v7 un cambio con
+// registro se acepta (v7 ya permite crear registros, aunque no los exige ni los protege). Nunca se guarda nada que
+// las reglas activas no acepten. aprendido(modo) recibe el modo que funcionó.
+export async function conModo(fn, o, aprendido = () => {}) {
+  try { const r = await fn(o); aprendido(o.conBitacora); return r; }
+  catch (e) {
+    if (e?.code !== "permission-denied") throw e;
+    const otro = { ...o, conBitacora: !o.conBitacora };
+    const r = await fn(otro);
+    aprendido(otro.conBitacora);
+    return r;
+  }
 }
 
 // Texto corto de qué cambió, para la lista del administrador.
