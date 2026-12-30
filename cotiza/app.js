@@ -9,7 +9,8 @@ import {
 import { num, mxn, mxn2, GARANTIAS, GN, corridaMensual, corridaSemanal, factorGarantia, fechaPago, fcorta, avance, avanceInteres, vencido, desglosePagos, estadoCuenta, liquidacion, pagosInversion } from "./calc.js?v=14";
 import { safeData, verDoc, fileToData, miniaturaHTML } from "./archivos.js?v=2";
 import { migrarExpediente, copiable } from "./expedientes.js?v=2";
-import { guardarCambio, crearRegistro, borrarRegistro, junta, QUITAR, resumenCambio } from "./bitacora.js?v=1";
+import { guardarCambio, guardarVarios, crearRegistro, borrarRegistro, conModo, junta, QUITAR, resumenCambio } from "./bitacora.js?v=2";
+import { agregaPagos, quitaPago, quitaUltimo, cambiaPago, reemplazaPago, coincidencias } from "./pagos.js?v=1";
 
 const CONF = {
   apiKey: "AIzaSyDrp5lK7COul0RaI4nvN1vOx5sQ5tSJIW8",
@@ -32,20 +33,50 @@ async function versionReglas() {
   if (RULES_CUR === null) { try { const x = await getDoc(doc(db, "config", "reglas")); RULES_CUR = x.exists() ? x.data().v || 0 : 0; } catch (e) { RULES_CUR = 0; } }
   return RULES_CUR;
 }
-const opB = async () => ({ uid: ME.uid, conBitacora: (await versionReglas()) >= 8 });
+// MODO_BIT: lo que las reglas aceptaron en esta sesión (true = con bitácora). Manda sobre config/reglas.
+let MODO_BIT = null;
+const opB = async () => ({ uid: ME.uid, conBitacora: MODO_BIT ?? (await versionReglas()) >= 8 });
+// Si config/reglas no se pudo leer o quedó atrasado, conModo (bitacora.js) prueba una vez el otro modo; las reglas deciden.
+const conModoApp = async (fn) => conModo(fn, await opB(), (m) => { if (MODO_BIT !== m && MODO_BIT !== null) console.warn("Las reglas activas piden guardar " + (m ? "con" : "sin") + " bitácora."); MODO_BIT = m; });
 // Si un cambio de dinero no se guarda (sin internet, o alguien más lo cambió al mismo tiempo), se avisa en pantalla:
 // nada queda a medias y se puede repetir.
 function noSeGuardo(e) {
   console.error("Cambio de dinero no guardado", e);
   let t = document.getElementById("bit-err");
   if (!t) { t = document.createElement("div"); t.id = "bit-err"; t.className = "card notice err"; t.setAttribute("role", "alert"); t.style.cssText = "position:fixed;left:12px;right:12px;bottom:12px;z-index:9999"; document.body.appendChild(t); }
-  t.textContent = e?.code === "unavailable" ? "No se guardó: no hay internet. Revisa tu conexión y vuelve a intentarlo." : "No se guardó el cambio. Vuelve a intentarlo; si sigue, avísale a Claude.";
+  t.textContent = e?.code === "unavailable" ? "No se guardó: no hay internet. Revisa tu conexión y vuelve a intentarlo."
+    : e?.code === "pago-cambio" ? "No se guardó: ese pago lo cambiaron o lo quitaron en otro dispositivo. Revisa la lista y vuelve a intentarlo."
+    : e?.code === "ya-revisado" ? "Ese comprobante ya lo revisaron en otro dispositivo. No se agregó otro pago."
+    : "No se guardó el cambio. Vuelve a intentarlo; si sigue, avísale a Claude.";
   t.onclick = () => t.remove(); clearTimeout(t._t); t._t = setTimeout(() => t.remove(), 12000);
   throw e;
 }
-const fUpd = async (col, id, cambios) => guardarCambio(FS, db, col, id, cambios, await opB()).catch(noSeGuardo);
-const fAdd = async (col, datos) => crearRegistro(FS, db, col, datos, await opB()).catch(noSeGuardo);
-const fDel = async (col, id) => borrarRegistro(FS, db, col, id, await opB()).catch(noSeGuardo);
+const fUpd = (col, id, cambios) => conModoApp((o) => guardarCambio(FS, db, col, id, cambios, o)).catch(noSeGuardo);
+const fVarios = (ops, junto) => conModoApp((o) => guardarVarios(FS, db, ops, { ...o, junto })).catch(noSeGuardo);
+const fAdd = (col, datos) => conModoApp((o) => crearRegistro(FS, db, col, datos, o)).catch(noSeGuardo);
+const fDel = (col, id) => conModoApp((o) => borrarRegistro(FS, db, col, id, o)).catch(noSeGuardo);
+// El pago que el usuario tocó en la pantalla: por su reg (si tiene) o por su posición. null si ya no está.
+function pagoTocado(p, i, reg) {
+  const L = (p && p.pagos) || [];
+  if (reg) { const k = L.findIndex((x) => x.reg === reg); return k < 0 ? null : { ver: L[k], i: k }; }
+  return L[Number(i)] ? { ver: L[Number(i)], i: Number(i) } : null;
+}
+// Comprobante del cliente que se confirma junto con su pago: solo si sigue "por revisar".
+function juntoComprobante(cid, reg) {
+  return { ref: doc(db, "comprobantes", cid), cambios: { estado: "confirmado", reg, revisado: new Date().toISOString() },
+    valida: (d) => { if (!d) throw Object.assign(new Error("El comprobante ya no existe"), { code: "not-found" }); if (d.estado && d.estado !== "por revisar") throw Object.assign(new Error("Ya revisado"), { code: "ya-revisado" }); } };
+}
+// I-4: antes de capturar un pago igual (mismo monto y fecha) a uno que ya está, se avisa y se pide otro toque.
+// No bloquea: dos depósitos del mismo monto el mismo día son válidos. No marca ni cambia pagos anteriores.
+function avisaIgual(el, p, monto, fecha, txt) {
+  const c = coincidencias(p && p.pagos, monto, fecha), k = monto + "|" + fecha;
+  if (!c.length || el.dataset.igual === k) return false;
+  el.dataset.igual = k;
+  const m = document.createElement("p"); m.className = "err igual";
+  m.textContent = `Ya hay ${c.length === 1 ? "un pago" : c.length + " pagos"} de ${mxn2(monto)} con fecha ${fcorta(new Date(fecha + "T12:00:00"))}. Si es otro pago, ${txt || "toca Guardar otra vez"}.`;
+  if (el.tagName === "FORM") { el.querySelector(".igual")?.remove(); el.appendChild(m); } else { el.nextElementSibling?.classList.contains("igual") && el.nextElementSibling.remove(); el.insertAdjacentElement("afterend", m); }
+  return true;
+}
 
 // Administradores: también están en las reglas de Firestore (las reglas son las que mandan).
 const ADMINS = ["jesusreynosoalfaro@gmail.com"];
@@ -927,10 +958,11 @@ function bindLoan() {
     e.preventDefault();
     const m = num(f.querySelector("[name=m]").value), fe = f.querySelector("[name=f]").value || today(), t = f.querySelector("[name=t]")?.value;
     if (!m) return;
+    if (avisaIgual(f, PRES.find((x) => x.id === f.dataset.pay), m, fe)) return;
     FX = "";
     const pg = { monto: m, fecha: fe, reg: new Date().toISOString(), regPor: ME.uid }; if (t === "capital") pg.tipo = "capital";
     const file = f.querySelector("[name=c]")?.files?.[0];
-    await fUpd("prestamos", f.dataset.pay, { pagos: junta(pg) });
+    await fUpd("prestamos", f.dataset.pay, { pagos: agregaPagos(pg) });
     if (file) { try { const { data, mime } = await fileToData(file); await addDoc(collection(db, "comprobantes"), { pid: f.dataset.pay, reg: pg.reg, fecha: fe, monto: m, data, mime, por: ME.uid }); } catch (er) {} }
   }));
   editHandlers();
@@ -948,14 +980,15 @@ function bindLoan() {
     const nuevos = p.tipo === "interes"
       ? [L.interes > 0.005 ? { ...base, monto: L.interes } : null, { ...base, reg: base.reg + "b", monto: L.capital, tipo: "capital" }].filter(Boolean)
       : [{ ...base, monto: m, liq: true, ...(L.intDias ? { intLiq: L.intDias } : {}) }];
-    await fUpd("prestamos", p.id, { pagos: junta(...nuevos) });
+    await fUpd("prestamos", p.id, { pagos: agregaPagos(...nuevos) });
   }));
   $("panel").querySelectorAll("[data-comp]").forEach((b) => (b.onclick = () => { const [pid, id] = b.dataset.comp.split(":"); const c = (COMPS[pid] || []).find((x) => x.id === id); verDoc(c, "Comprobante de pago"); }));
   $("panel").querySelectorAll("textarea[data-nota]").forEach((t) => t.addEventListener("change", () => fUpd("prestamos", t.dataset.nota, { nota: t.value.trim() })));
   $("panel").querySelectorAll("[data-undo]").forEach((b) => (b.onclick = async () => {
     const p = PRES.find((x) => x.id === b.dataset.undo); if (!p?.pagos?.length) return;
     if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Toca otra vez para borrar el último pago"; return; }
-    await fUpd("prestamos", p.id, { pagos: p.pagos.slice(0, -1) });
+    // Quita el último pago que se veía en la pantalla; si entró otro desde otro dispositivo, ese se queda.
+    await fUpd("prestamos", p.id, { pagos: quitaUltimo(p.pagos) });
   }));
   $("panel").querySelectorAll("select[data-link]").forEach((s) => (s.onchange = () => { const u = USERS.find((x) => x.uid === s.value); fUpd("prestamos", s.dataset.link, u ? { clienteUid: s.value, clienteEmail: u.email || "" } : { clienteUid: "" }); }));
   $("panel").querySelectorAll("input[data-mail]").forEach((i) => i.addEventListener("change", () => fUpd("prestamos", i.dataset.mail, { clienteEmail: i.value.trim().toLowerCase() })));
@@ -1056,8 +1089,9 @@ function editHandlers() {
   repartoHandlers(twice);
   bindPayEdit(vPrestamos);
   P.querySelectorAll("[data-rmpay]").forEach((b) => twice(b, "¿Quitar?", async () => {
-    const [id, i] = b.dataset.rmpay.split(":"), p = PRES.find((x) => x.id === id);
-    await fUpd("prestamos", id, { pagos: (p.pagos || []).filter((_, k) => k !== Number(i)) });
+    const [id, i] = b.dataset.rmpay.split(":"), t = pagoTocado(PRES.find((x) => x.id === id), i, b.dataset.preg);
+    if (!t) return noSeGuardo({ code: "pago-cambio" });
+    await fUpd("prestamos", id, { pagos: quitaPago(t.ver, t.i) });
   }));
   P.querySelectorAll("form[data-edf]").forEach((f) => {
     const sel = f.querySelector("[name=tipo]");
@@ -2367,7 +2401,7 @@ function compBox(p) {
 }
 function payForm(p, i) {
   const x = (p.pagos || [])[i]; if (!x) return "";
-  return `<form class="edit" data-payedf="${p.id}:${i}" novalidate><h3>Corregir pago de ${esc(p.cliente)}</h3>
+  return `<form class="edit" data-payedf="${p.id}:${i}" data-preg="${esc(x.reg || "")}" novalidate><h3>Corregir pago de ${esc(p.cliente)}</h3>
     <div class="row"><label>Monto<input name="m" inputmode="decimal" value="${x.monto}"></label><label>Fecha en que pagó<input name="f" type="date" value="${x.fecha}"></label></div>
     ${p.tipo === "interes" ? `<label>Concepto<select name="t"><option value="interes">Pago de interés</option><option value="capital"${x.tipo === "capital" ? " selected" : ""}>Abono a capital</option></select></label>` : ""}
     <label>Nota (opcional)<input name="n" value="${esc(x.nota || "")}"></label>
@@ -2380,17 +2414,19 @@ function bindPayEdit(rerender) {
     e.preventDefault();
     const [id, i] = f.dataset.payedf.split(":"), p = PRES.find((x) => x.id === id), m = num(f.querySelector("[name=m]").value);
     if (!p || !m) return;
-    const pagos = (p.pagos || []).slice(), x = { ...pagos[i], monto: m, fecha: f.querySelector("[name=f]").value || pagos[i].fecha, editado: new Date().toISOString(), editPor: ME.uid };
+    const tk = pagoTocado(p, i, f.dataset.preg);
+    if (!tk) { PEDIT = ""; return noSeGuardo({ code: "pago-cambio" }); }
+    const x = { ...tk.ver, monto: m, fecha: f.querySelector("[name=f]").value || tk.ver.fecha, editado: new Date().toISOString(), editPor: ME.uid };
     const t = f.querySelector("[name=t]"); if (t) { if (t.value === "capital") x.tipo = "capital"; else delete x.tipo; }
     const n = f.querySelector("[name=n]").value.trim(); if (n) x.nota = n; else delete x.nota;
-    pagos[Number(i)] = x; PEDIT = "";
-    await fUpd("prestamos", id, { pagos });
+    PEDIT = "";
+    await fUpd("prestamos", id, { pagos: cambiaPago(tk.ver, tk.i, x) });
   }));
 }
 function schedule(p, a, edit, sinPagos) {
   const pagos = (p.pagos || []).map((x, i) => ({ ...x, i })).reverse();
   return `<details${edit && PEDIT.startsWith(p.id + ":") ? " open" : ""}><summary>${sinPagos ? "Calendario completo" : "Corrida y pagos"}</summary><div class="tbl"><table><tr><th>${p.tipo === "semanal" ? "Semana" : "Mes"}</th><th>Fecha</th><th>Pago</th><th>Estado</th></tr>${a.corrida.filas.map((f, i) => `<tr class="${i < a.cubiertos ? "done" : i === a.cubiertos ? "next" : ""}"><td>${f.n}</td><td>${fcorta(fechaPago(p.inicio, f.n, p.tipo))}</td><td>${mxn2(f.pago)}</td><td>${i < a.cubiertos ? "Pagado" : i === a.cubiertos ? "Siguiente" : ""}</td></tr>`).join("")}</table></div>${p.tipo === "interes" ? `<p class="note">Solo interés: cada mes se paga el interés sobre el capital pendiente. Los abonos a capital bajan el interés de los meses siguientes.</p>` : ""}
-  ${pagos.length && !sinPagos ? `<h3 style="margin-top:12px">Pagos recibidos</h3><div class="tbl"><table><tr><th>Fecha</th><th>Concepto</th><th>Monto</th>${edit ? "<th></th>" : ""}</tr>${pagos.map((x) => `<tr><td>${fcorta(new Date(x.fecha + "T12:00:00"))}</td><td>${x.tipo === "capital" ? "Abono a capital" : x.nota ? esc(x.nota) : p.tipo === "interes" ? "Interés" : "Pago"}</td><td>${mxn2(x.monto)}</td>${edit ? `<td><button class="link" type="button" data-payed="${p.id}:${x.i}">Editar</button> <button class="link del" type="button" data-rmpay="${p.id}:${x.i}">Quitar</button></td>` : ""}</tr>`).join("")}</table></div>${edit && PEDIT.startsWith(p.id + ":") ? payForm(p, Number(PEDIT.split(":")[1])) : ""}` : ""}</details>`;
+  ${pagos.length && !sinPagos ? `<h3 style="margin-top:12px">Pagos recibidos</h3><div class="tbl"><table><tr><th>Fecha</th><th>Concepto</th><th>Monto</th>${edit ? "<th></th>" : ""}</tr>${pagos.map((x) => `<tr><td>${fcorta(new Date(x.fecha + "T12:00:00"))}</td><td>${x.tipo === "capital" ? "Abono a capital" : x.nota ? esc(x.nota) : p.tipo === "interes" ? "Interés" : "Pago"}</td><td>${mxn2(x.monto)}</td>${edit ? `<td><button class="link" type="button" data-payed="${p.id}:${x.i}">Editar</button> <button class="link del" type="button" data-rmpay="${p.id}:${x.i}" data-preg="${esc(x.reg || "")}">Quitar</button></td>` : ""}</tr>`).join("")}</table></div>${edit && PEDIT.startsWith(p.id + ":") ? payForm(p, Number(PEDIT.split(":")[1])) : ""}` : ""}</details>`;
 }
 
 /* ---------- Ficha de un préstamo (pantalla completa) ---------- */
@@ -2426,7 +2462,7 @@ function pagosBox(p, admin) {
       ${REPARTO && REPARTO.cid === c.id ? repartoHTML(REPARTO) : ""}
       ${RECH === c.id ? `<form class="edit" data-cnof="${c.id}" novalidate><label>Motivo (lo verá el cliente)<input name="m" placeholder="Ej. No aparece en mi cuenta, mándame otro comprobante"></label><div class="actions"><button class="btn sm danger" type="submit">Rechazar aviso</button></div></form>` : ""}</div>`).join("")}</div>` : ""}
   <details class="sec"${admin || PEDIT.startsWith(p.id + ":") ? " open" : ""}><summary>${admin ? "Pagos recibidos" : "Tus pagos"} (${e.pagos.length})</summary>
-    ${e.pagos.length ? `<div class="tbl"><table><tr><th>Fecha</th><th>Monto</th><th>${sem ? "Semana" : "Mes"}</th>${admin ? "<th></th>" : ""}</tr>${e.pagos.map((x) => `<tr><td>${fcorta(new Date(x.fecha + "T12:00:00"))}</td><td>${admin ? mxn(x.monto) : mxn2(x.monto)}</td><td>${aq(x)}</td>${admin ? `<td class="r">${grupoActivos(p) > 1 ? `<button class="link" type="button" data-reppg="${p.id}:${x.i}">Repartir</button>` : ""}<button class="link" type="button" data-payed="${p.id}:${x.i}">Editar</button><button class="link del" type="button" data-rmpay="${p.id}:${x.i}">Quitar</button></td>` : ""}</tr>`).join("")}</table></div>` : `<p class="muted">Todavía no hay pagos registrados${p.corte ? " desde el corte" : ""}.</p>`}
+    ${e.pagos.length ? `<div class="tbl"><table><tr><th>Fecha</th><th>Monto</th><th>${sem ? "Semana" : "Mes"}</th>${admin ? "<th></th>" : ""}</tr>${e.pagos.map((x) => `<tr><td>${fcorta(new Date(x.fecha + "T12:00:00"))}</td><td>${admin ? mxn(x.monto) : mxn2(x.monto)}</td><td>${aq(x)}</td>${admin ? `<td class="r">${grupoActivos(p) > 1 ? `<button class="link" type="button" data-reppg="${p.id}:${x.i}" data-preg="${esc(x.reg || "")}">Repartir</button>` : ""}<button class="link" type="button" data-payed="${p.id}:${x.i}">Editar</button><button class="link del" type="button" data-rmpay="${p.id}:${x.i}" data-preg="${esc(x.reg || "")}">Quitar</button></td>` : ""}</tr>`).join("")}</table></div>` : `<p class="muted">Todavía no hay pagos registrados${p.corte ? " desde el corte" : ""}.</p>`}
     ${admin && PEDIT.startsWith(p.id + ":") ? payForm(p, Number(PEDIT.split(":")[1])) : ""}
     ${admin && REPARTO && REPARTO.pid === p.id && REPARTO.i != null ? repartoHTML(REPARTO) : ""}
   </details>`;
@@ -2487,6 +2523,8 @@ function repartoBind(P) {
     if (Math.abs(upd()) >= 0.01) { er.hidden = false; er.textContent = "La suma de lo repartido tiene que ser igual al pago."; return; }
     const btn = f.querySelector("[type=submit]"); btn.disabled = true;
     const L = repartoLoans(R), reg0 = R.reg || new Date().toISOString(); let k = 0;
+    // Todos los préstamos (y el comprobante, si viene de uno) se guardan en UNA transacción: todo o nada.
+    const ops = [];
     try {
       for (const z of L) {
         const v = r2r(num(f.querySelector(`[data-rid="${z.q.id}"]`).value)), base = { fecha: R.fecha, regPor: ME.uid, nota: R.nota };
@@ -2505,10 +2543,11 @@ function repartoBind(P) {
             nuevos = [pg];
           }
         }
-        if (z.q.id === R.pid && R.i != null) await fUpd("prestamos", z.q.id, { pagos: (z.q.pagos || []).filter((_, j) => j !== R.i).concat(nuevos) });
-        else if (nuevos.length) await fUpd("prestamos", z.q.id, { pagos: junta(...nuevos) });
+        if (R.cid) nuevos = nuevos.map((x) => ({ ...x, cid: R.cid }));
+        if (z.q.id === R.pid && R.i != null) ops.push({ col: "prestamos", id: z.q.id, cambios: { pagos: reemplazaPago(R.ver, R.i, nuevos) } });
+        else if (nuevos.length) ops.push({ col: "prestamos", id: z.q.id, cambios: R.cid ? (antes) => ((antes.pagos || []).some((x) => x.cid === R.cid) ? null : { pagos: agregaPagos(...nuevos) }) : { pagos: agregaPagos(...nuevos) } });
       }
-      if (R.cid) await updateDoc(doc(db, "comprobantes", R.cid), { estado: "confirmado", reg: reg0, revisado: new Date().toISOString() });
+      await fVarios(ops, R.cid ? [juntoComprobante(R.cid, reg0)] : []);
       REPARTO = null; vPrestamos();
     } catch (x) { btn.disabled = false; er.hidden = false; er.textContent = "No se pudo guardar. Revisa tu conexión."; }
   };
@@ -2688,11 +2727,14 @@ function fichaBind(p) {
   // Avisos de pago del cliente: confirmar los agrega como pago; rechazar le avisa el motivo.
   P.querySelectorAll("[data-cok]").forEach((b) => (b.onclick = async () => {
     const c = (COMPS[p.id] || []).find((x) => x.id === b.dataset.cok); if (!c) return;
+    if (avisaIgual(b, p, c.monto, c.fecha, "toca Confirmar otra vez")) return;
     b.disabled = true;
-    const pg = { monto: c.monto, fecha: c.fecha, reg: c.reg || new Date().toISOString(), regPor: ME.uid, nota: "Avisado por el cliente" };
+    // I-4: el pago lleva el id del comprobante (cid) y el comprobante se marca en la MISMA transacción.
+    // Si se confirma dos veces (doble toque, reintento u otro dispositivo), solo queda un pago.
+    const pg = { monto: c.monto, fecha: c.fecha, reg: c.reg || new Date().toISOString(), regPor: ME.uid, nota: "Avisado por el cliente", cid: c.id };
     if (c.tipo === "capital") pg.tipo = "capital";
-    await fUpd("prestamos", p.id, { pagos: junta(pg) });
-    await updateDoc(doc(db, "comprobantes", c.id), { estado: "confirmado", reg: pg.reg, revisado: new Date().toISOString() });
+    try { await fVarios([{ col: "prestamos", id: p.id, cambios: (antes) => ((antes.pagos || []).some((x) => x.cid === c.id) ? null : { pagos: agregaPagos(pg) }) }], [juntoComprobante(c.id, pg.reg)]); }
+    catch (er) { b.disabled = false; }
   }));
   P.querySelectorAll("[data-cno]").forEach((b) => (b.onclick = () => { RECH = RECH === b.dataset.cno ? "" : b.dataset.cno; vPrestamos(); }));
   P.querySelectorAll("[data-crep]").forEach((b) => (b.onclick = () => {
@@ -2700,8 +2742,9 @@ function fichaBind(p) {
     REPARTO = REPARTO && REPARTO.cid === c.id ? null : { pid: p.id, cid: c.id, monto: c.monto, fecha: c.fecha, reg: c.reg, nota: "Avisado por el cliente (repartido)" }; vPrestamos();
   }));
   P.querySelectorAll("[data-reppg]").forEach((b) => (b.onclick = () => {
-    const [id, i] = b.dataset.reppg.split(":"), q = PRES.find((x) => x.id === id), x = q && (q.pagos || [])[Number(i)]; if (!x) return;
-    REPARTO = REPARTO && REPARTO.pid === id && REPARTO.i === Number(i) ? null : { pid: id, i: Number(i), monto: x.monto, fecha: x.fecha, reg: x.reg, nota: (x.nota ? x.nota + " · " : "") + "Repartido" }; vPrestamos();
+    const [id, i] = b.dataset.reppg.split(":"), t = pagoTocado(PRES.find((x) => x.id === id), i, b.dataset.preg); if (!t) return noSeGuardo({ code: "pago-cambio" });
+    const x = t.ver;
+    REPARTO = REPARTO && REPARTO.pid === id && REPARTO.i === t.i ? null : { pid: id, i: t.i, ver: x, monto: x.monto, fecha: x.fecha, reg: x.reg, nota: (x.nota ? x.nota + " · " : "") + "Repartido" }; vPrestamos();
   }));
   repartoBind(P);
   P.querySelectorAll("form[data-cnof]").forEach((f) => (f.onsubmit = async (e) => {
@@ -3756,10 +3799,10 @@ function vAgenda() {
     const d = $("f-" + k); if (!d) return; d.open = true; FOLD[k] = true; saveFold(); d.scrollIntoView({ behavior: "smooth", block: "start" });
   }));
   const find = (key) => { const [id, n] = key.split(":"); return all.find((c) => c.p.id === id && c.n === Number(n)); };
-  const pay = (c, m) => fUpd("prestamos", c.p.id, { pagos: junta({ monto: m, fecha: today(), reg: new Date().toISOString(), regPor: ME.uid }) });
+  const pay = (c, m) => fUpd("prestamos", c.p.id, { pagos: agregaPagos({ monto: m, fecha: today(), reg: new Date().toISOString(), regPor: ME.uid }) });
   $("panel").querySelectorAll("[data-pago]").forEach((b) => (b.onclick = () => { b.disabled = true; pay(find(b.dataset.pago), find(b.dataset.pago).debe); }));
   $("panel").querySelectorAll("[data-otro]").forEach((b) => (b.onclick = () => { const f = $("panel").querySelector(`[data-otrof="${b.dataset.otro}"]`); f.hidden = !f.hidden; }));
-  $("panel").querySelectorAll("form[data-otrof]").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); const m = num(f.querySelector("[name=m]").value); if (m) pay(find(f.dataset.otrof), m); }));
+  $("panel").querySelectorAll("form[data-otrof]").forEach((f) => f.addEventListener("submit", (e) => { e.preventDefault(); const m = num(f.querySelector("[name=m]").value), c = find(f.dataset.otrof); if (m && !avisaIgual(f, c.p, m, today(), "toca Registrar otra vez")) pay(c, m); }));
   $("panel").querySelectorAll("[data-nopago]").forEach((b) => (b.onclick = () => { const c = find(b.dataset.nopago); fUpd("prestamos", c.p.id, { ["noPago." + c.n]: today() }); }));
   $("panel").querySelectorAll("[data-day]").forEach((b) => (b.onclick = () => { AG_DAY = AG_DAY === b.dataset.day ? "" : b.dataset.day; vAgenda(); }));
   $("m-prev").onclick = () => { AG_MONTH = new Date(y, m - 1, 1); AG_DAY = ""; vAgenda(); };
