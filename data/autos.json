@@ -866,7 +866,8 @@
   "portada": false,
   "nombre": "Mercedes-Benz CLA 250",
   "version": "Sport AMG",
-  "precioAnterior": 270000
+  "precioAnterior": 270000,
+  "apartado": true
  },
  {
   "title": "Toyota Sequoia Limited 2013",
