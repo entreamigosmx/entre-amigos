@@ -1,0 +1,12 @@
+{
+ "voz": "71Wro1HfgaWziywnWXPM",
+ "modelo": "eleven_multilingual_v2",
+ "segmentos": [
+  {"id": "01", "texto": "¿Qué tal, amigos? Soy Jesús, de Entre Amigos."},
+  {"id": "02", "texto": "Se va el dos mil veintiséis, y quiero darles las gracias."},
+  {"id": "03", "texto": "A los que estrenaron con nosotros, a los que nos recomendaron, y a los que apenas nos conocen."},
+  {"id": "04", "texto": "En este dos mil veintisiete, que el siguiente en estrenar seas tú."},
+  {"id": "05", "texto": "De parte de todo el equipo: ¡feliz año nuevo!"},
+  {"id": "06", "texto": "Entre Amigos: más que clientes, amigos."}
+ ]
+}
