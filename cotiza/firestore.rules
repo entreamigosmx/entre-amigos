@@ -1,8 +1,10 @@
 rules_version = '2';
-// Versión 7 (revisión final). Se publican desde la app (Ajustes > Publicar reglas ahora).
+// Versión 8. Se publican desde la app (Ajustes > Publicar reglas ahora).
 // v6: archivos validados por su contenido real (fotos JPEG/PNG/WebP y PDF), comprobantes con lista de campos.
 // v7: Base64 bien formado; expedientes: el cliente no sustituye aprobados ni "no aplica"; bitácora de migración;
 //     el expediente y usuarios.docs se guardan juntos; la cuenta nueva solo se crea con los datos básicos.
+// v8: bitácora de cambios financieros: cada alta, cambio o borrado de préstamos (y sus pagos), inversiones y
+//     pagos a inversionistas va junto con su registro exacto (antes/después); la bitácora no se edita ni se borra.
 // Si hubiera que revertir, NUNCA volver a una versión sin archivoOk/fotoOk/mimeOk.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -188,12 +190,17 @@ service cloud.firestore {
     match /repartos/{id} {
       allow read, write: if admin();
     }
+    // Pagos y entregas de dinero con inversionistas: solo el administrador, siempre con su registro de bitácora.
     match /entregas/{id} {
-      allow read, write: if admin();
+      allow read: if admin();
+      allow create, update: if admin() && conBitacora('entregas', id);
+      allow delete: if admin() && borradoConBitacora('entregas', id);
     }
-    // Aportaciones y retiros de inversionistas: solo el administrador.
+    // Aportaciones y retiros de inversionistas: solo el administrador, siempre con su registro de bitácora.
     match /inversiones/{id} {
-      allow read, write: if admin();
+      allow read: if admin();
+      allow create, update: if admin() && conBitacora('inversiones', id);
+      allow delete: if admin() && borradoConBitacora('inversiones', id);
     }
     // El inversionista avisa que te prestó dinero: solo crea su aviso (pendiente) y ve los suyos; el administrador decide.
     match /solinv/{id} {
@@ -235,10 +242,44 @@ service cloud.firestore {
       allow read, write: if admin();
       allow create: if team() && request.resource.data.por == request.auth.uid;
     }
-    // Bitácora: quién cambió qué y cuándo. Solo el administrador la lee; nadie la puede editar ni borrar.
-    match /bitacora/{id} {
-      allow read, delete: if admin();
-      allow create: if team() && request.resource.data.por == request.auth.uid;
+    // Bitácora de cambios financieros: solo se agrega. Nadie (ni el administrador) la edita ni la borra desde la app.
+    // Cada registro corresponde a un cambio real hecho en la misma transacción: no se pueden meter registros sueltos.
+    function bit(b) { return /databases/$(database)/documents/bitacora/$(b); }
+    // Alta o cambio: el documento trae `bit` = id de un registro NUEVO, escrito junto, que describe exactamente
+    // este cambio (antes = como estaba, despues = como queda, col y doc correctos).
+    function conBitacora(col, id) {
+      let b = request.resource.data.get('bit', '');
+      return b is string && b.size() > 0 && b.size() <= 200
+        && b != (resource == null ? '' : resource.data.get('bit', ''))
+        && !exists(bit(b)) && existsAfter(bit(b))
+        && getAfter(bit(b)).data.col == col && getAfter(bit(b)).data.doc == id
+        && getAfter(bit(b)).data.antes == (resource == null ? null : resource.data)
+        && getAfter(bit(b)).data.despues == request.resource.data;
+    }
+    // Borrado: requiere el registro "b_<col>_<id>" con la copia completa de lo que se borra.
+    function borradoConBitacora(col, id) {
+      let b = 'b_' + col + '_' + id;
+      return !exists(bit(b)) && existsAfter(bit(b))
+        && getAfter(bit(b)).data.col == col && getAfter(bit(b)).data.doc == id
+        && getAfter(bit(b)).data.antes == resource.data && getAfter(bit(b)).data.despues == null;
+    }
+    match /bitacora/{b} {
+      allow read: if admin();
+      allow create: if team()
+        && request.resource.data.keys().hasOnly(['col', 'doc', 'antes', 'despues', 'por', 'fecha', 'accion'])
+        && request.resource.data.por == request.auth.uid
+        && request.resource.data.fecha == request.time
+        && request.resource.data.col in ['prestamos', 'inversiones', 'entregas']
+        && request.resource.data.doc is string && request.resource.data.doc.size() > 0 && request.resource.data.doc.size() <= 100
+        && request.resource.data.accion in ['crear', 'cambiar', 'borrar']
+        && (request.resource.data.accion == 'borrar'
+              ? (b == 'b_' + request.resource.data.col + '_' + request.resource.data.doc
+                 && request.resource.data.despues == null
+                 && exists(/databases/$(database)/documents/$(request.resource.data.col)/$(request.resource.data.doc))
+                 && !existsAfter(/databases/$(database)/documents/$(request.resource.data.col)/$(request.resource.data.doc)))
+              : (request.resource.data.accion == (request.resource.data.antes == null ? 'crear' : 'cambiar')
+                 && getAfter(/databases/$(database)/documents/$(request.resource.data.col)/$(request.resource.data.doc)).data.get('bit', '') == b));
+      allow update, delete: if false;
     }
     // Ajustes por inversionista (días para pagarle, qué ve): solo el administrador.
     match /invcfg/{id} {
@@ -293,16 +334,17 @@ service cloud.firestore {
         || (signed() && resource.data.clienteUid == request.auth.uid)
         || (verified() && resource.data.clienteEmail == request.auth.token.email.lower())
         || (emp() && resource.data.get('empresa', '') != '' && resource.data.empresa == miEmpresa());
-      allow create: if admin() || (team() && request.resource.data.por == request.auth.uid);
-      allow update: if admin()
-        || (team() && resource.data.por == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pagos', 'noPago', 'clienteEmail'])
+      // Altas, cambios y borrados del equipo: siempre con su registro de bitácora (v8).
+      allow create: if (admin() || (team() && request.resource.data.por == request.auth.uid)) && conBitacora('prestamos', id);
+      allow update: if (admin() && conBitacora('prestamos', id))
+        || (team() && resource.data.por == request.auth.uid && conBitacora('prestamos', id)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pagos', 'noPago', 'clienteEmail', 'bit'])
             && (request.resource.data.get('pagos', []) == resource.data.get('pagos', [])
                 || (request.resource.data.get('pagos', []).size() == resource.data.get('pagos', []).size() + 1
                     && request.resource.data.get('pagos', []).hasAll(resource.data.get('pagos', [])))))
         || (signed() && resource.data.get('clienteUid', '') == '' && request.resource.data.clienteUid == request.auth.uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['clienteUid']));
-      allow delete: if admin();
+      allow delete: if admin() && borradoConBitacora('prestamos', id);
     }
   }
 }
